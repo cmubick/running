@@ -39,6 +39,8 @@ nonisolated enum Sound: CaseIterable, Sendable {
     case goalBeaten
     /// Something that doesn't make sense, like a 4-minute 5K.
     case hmm
+    /// Passing a mile or km flag in a replay: a coin-grab ding.
+    case mileFlag
 }
 
 /// Builds each sound's samples, from -1 to 1.
@@ -135,6 +137,8 @@ nonisolated enum SoundSynth {
         case .hmm:
             return square(from: 330, to: 290, seconds: 0.09, level: 0.13, duty: 0.5)
                 + square(from: 290, to: 250, seconds: 0.12, level: 0.13, duty: 0.5)
+        case .mileFlag:
+            return note(1319, 0.05, level: 0.16, duty: 0.5) + note(1976, 0.22, level: 0.16, duty: 0.5)
         }
     }
 }
@@ -154,6 +158,9 @@ final class Sounds {
     private var voices: [AVAudioPlayerNode] = []
     private var nextVoice = 0
     private var isSetUp = false
+    /// The replay's song, on its own voice.
+    private let songVoice = AVAudioPlayerNode()
+    private var song: AVAudioPCMBuffer?
 
     /// Makes every sound and sets up the audio session. Done on the first sound anyway.
     func prepare() {
@@ -176,6 +183,9 @@ final class Sounds {
             voice.volume = 0.6
             return voice
         }
+        engine.attach(songVoice)
+        engine.connect(songVoice, to: engine.mainMixerNode, format: format)
+        songVoice.volume = 0.55
     }
 
     /// Starts the engine if it isn't running (it stops for calls and the background).
@@ -185,6 +195,46 @@ final class Sounds {
             do { try engine.start() } catch { return false }
         }
         return true
+    }
+
+    // MARK: Replay songs
+
+    /// Loads a song to play with `playSong(from:)`.
+    func loadSong(_ samples: [Float]) {
+        prepare()
+        stopSong()
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(max(1, samples.count))),
+              let channel = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { source in
+            channel.update(from: source.baseAddress!, count: samples.count)
+        }
+        song = buffer
+    }
+
+    /// Plays the loaded song from a fraction of the way through (0 to 1).
+    func playSong(from fraction: Double) {
+        guard isOn, let song, ready() else { return }
+        songVoice.stop()
+        let start = AVAudioFrameCount(Double(song.frameLength) * max(0, min(1, fraction)))
+        let remaining = song.frameLength - min(start, song.frameLength)
+        guard remaining > 0,
+              let part = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: remaining),
+              let from = song.floatChannelData?[0], let to = part.floatChannelData?[0] else { return }
+        part.frameLength = remaining
+        to.update(from: from + Int(start), count: Int(remaining))
+        songVoice.scheduleBuffer(part, at: nil)
+        songVoice.play()
+    }
+
+    func stopSong() {
+        songVoice.stop()
+    }
+
+    /// Done with the song: stop it and free its memory.
+    func unloadSong() {
+        stopSong()
+        song = nil
     }
 
     func play(_ sound: Sound) {

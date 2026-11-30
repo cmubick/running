@@ -8,13 +8,15 @@
 //  the run's real elevation, past scenery for the kind of place it was (park,
 //  river, city, suburb, open fields) and a flag at every mile or kilometer. A
 //  HUD shows distance, time, pace and heart rate. A whole run plays in about 30
-//  seconds; the slider scrubs.
+//  seconds; the slider scrubs. With sound on, a new chiptune plays each time
+//  (ReplaySong) and a ding marks every flag.
 //
 
 import SwiftUI
 
 struct RunReplay: View {
     let details: RunDetails
+    var isRace = false
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var progress = 0.0
@@ -26,6 +28,9 @@ struct RunReplay: View {
     @State private var terrain: [Terrain] = []
 
     private static let playSeconds = 30.0
+    /// Counts replays, so each one gets a different song.
+    private static let replayCountKey = "replayCount"
+    @State private var songLoaded = false
     /// Points per map pixel. The map's size in pixels comes from the screen, so it
     /// fills any phone at any text size.
     private static let mapScale = 3
@@ -111,6 +116,16 @@ struct RunReplay: View {
                     PixelText(playing ? "PAUSE" : (progress >= 1 ? "AGAIN" : "PLAY"), scale: 2).frame(minWidth: 60)
                 }
                 .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
+                // The app's sound setting, right here: music and flag dings.
+                Button {
+                    app.settings.soundOn.toggle()
+                    app.feedback()
+                    if app.settings.soundOn && playing { Sounds.shared.playSong(from: progress) } else { Sounds.shared.stopSong() }
+                } label: {
+                    PixelText(app.settings.soundOn ? "SOUND ON" : "SOUND OFF", scale: 1)
+                }
+                .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
+                .accessibilityLabel(app.settings.soundOn ? "Sound on" : "Sound off")
                 Slider(value: $progress, in: 0...1) { editing in
                     if editing { playing = false }
                 }
@@ -120,6 +135,23 @@ struct RunReplay: View {
         }
         .padding(16)
         .background(Palette.night.color.ignoresSafeArea())
+        .task {
+            // A new song each replay: the run, plus how many replays have played.
+            let count = UserDefaults.standard.integer(forKey: Self.replayCountKey) + 1
+            UserDefaults.standard.set(count, forKey: Self.replayCountKey)
+            let song = ReplaySong(meters: details.totalMeters, isRace: isRace,
+                                  seed: ReplaySong.seed(runID: details.healthID, replayNumber: count),
+                                  seconds: Self.playSeconds)
+            let samples = await Task.detached(priority: .userInitiated) { song.render() }.value
+            Sounds.shared.loadSong(samples)
+            songLoaded = true
+            if playing { Sounds.shared.playSong(from: progress) }
+        }
+        .onChange(of: playing) { _, isPlaying in
+            guard songLoaded else { return }
+            if isPlaying { Sounds.shared.playSong(from: progress) } else { Sounds.shared.stopSong() }
+        }
+        .onDisappear { Sounds.shared.unloadSong() }
         .task(id: mapSize) {
             guard snapshotSize != mapSize, let projection, !details.route.isEmpty,
                   let snapshot = await RunArt.mapSnapshot(projection, route: details.route,
@@ -144,7 +176,14 @@ struct RunReplay: View {
         guard playing else { return }
         defer { lastTick = now }
         guard let lastTick else { return }
+        let before = progress
         progress = min(1, progress + now.timeIntervalSince(lastTick) / Self.playSeconds)
+        // A ding at each mile or km flag passed (not the finish; that gets its own).
+        let was = RunAnalysis.value(at: before * details.durationSeconds, in: details.distance) ?? 0
+        let isNow = RunAnalysis.value(at: progress * details.durationSeconds, in: details.distance) ?? 0
+        if Int(isNow / unit.meters) > Int(was / unit.meters) && isNow < details.totalMeters - 1 {
+            Sounds.shared.play(.mileFlag)
+        }
         if progress >= 1 {
             playing = false
             Sounds.shared.play(.goalBeaten)

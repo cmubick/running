@@ -84,7 +84,7 @@ struct RunPage: View {
             mapBackground = await RunArt.mapBackground(projection)
         }
         .fullScreenCover(isPresented: $replaying) {
-            if let details { RunReplay(details: details) }
+            if let details { RunReplay(details: details, isRace: entry?.isRace ?? false) }
         }
     }
 
