@@ -190,3 +190,15 @@ struct RunAnalysisTests {
         #expect(RunDetailsFile.load("h", in: folder) == run)
     }
 }
+
+struct DateYearTests {
+    @Test func datesFromAnotherYearShowTheYear() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 29))!
+        let thisYear = calendar.date(from: DateComponents(year: 2026, month: 3, day: 14))!
+        let lastYear = calendar.date(from: DateComponents(year: 2025, month: 3, day: 14))!
+        #expect(Format.dayMonth(thisYear, now: now, calendar: calendar) == "MAR 14")
+        #expect(Format.dayMonth(lastYear, now: now, calendar: calendar) == "MAR 14 2025")
+    }
+}

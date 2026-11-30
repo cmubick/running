@@ -47,7 +47,7 @@ nonisolated enum Format {
         case 0: return "TODAY \(time)"
         case 1: return "TOMORROW \(time)"
         case 2...6: return "\(weekday(date, calendar: calendar)) \(time)"
-        default: return "\(dayMonth(date, calendar: calendar)) \(time)"
+        default: return "\(dayMonth(date, now: now, calendar: calendar)) \(time)"
         }
     }
 
@@ -56,11 +56,13 @@ nonisolated enum Format {
         return symbols[(calendar.component(.weekday, from: date) - 1) % 7]
     }
 
-    /// "MAR 14".
-    static func dayMonth(_ date: Date, calendar: Calendar = .current) -> String {
+    /// "MAR 14", or "MAR 14 2025" when it isn't this year.
+    static func dayMonth(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         let months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
-        let parts = calendar.dateComponents([.month, .day], from: date)
-        return "\(months[((parts.month ?? 1) - 1) % 12]) \(parts.day ?? 1)"
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let day = "\(months[((parts.month ?? 1) - 1) % 12]) \(parts.day ?? 1)"
+        guard let year = parts.year, year != calendar.component(.year, from: now) else { return day }
+        return "\(day) \(year)"
     }
 
     /// The short line under an outfit item: "FEELS LIKE 34°", "70% CHANCE OF RAIN".
