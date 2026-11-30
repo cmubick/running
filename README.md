@@ -67,8 +67,8 @@ heat. Every number is in `Rules/Tuning.swift`, and every row has a test.
 `Rules/Weather.swift` holds the weather model and `ForecastRouter`, which picks
 a source by how far out the date is: WeatherKit (`Services/WeatherKitSource.swift`)
 for 10 days, then long-range and typical-weather sources, which are protocols
-with nothing behind them yet (open questions 13 and 14). Past 10 days the tab
-says there's no forecast yet. Forecasts are kept 30 minutes per place and hour,
+with nothing behind them: forecasts stop at 10 days, so the time picker does
+too. Forecasts are kept 30 minutes per place and hour,
 and the last one is saved so the tab opens offline.
 
 ### Pace Calculator

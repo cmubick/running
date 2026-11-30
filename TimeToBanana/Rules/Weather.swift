@@ -6,7 +6,7 @@
 //  from. The rest of the app never talks to a weather service directly: it
 //  asks a `ForecastRouter`, which picks a source by how far out the date is
 //  (requirements 3.3.1). Sources plug in behind small protocols, so the
-//  long-range ones (open questions 13 and 14) can be added later without
+//  long-range ones (set aside for now: forecasts stop at 10 days) can be added later without
 //  touching anything else.
 //
 //  Everything here is °F, mph and inches, like the outfit table.
@@ -109,7 +109,7 @@ nonisolated struct DailyWeather: Codable, Equatable, Sendable {
 }
 
 /// A long-range daily forecast (AccuWeather's 45-day, through the token server,
-/// if open question 13 says yes). Covers up to `rangeDays` days out.
+/// if it is ever wanted). Covers up to `rangeDays` days out.
 protocol LongRangeWeatherSource: Sendable {
     var rangeDays: Int { get }
     func daily(at place: Place, on date: Date) async throws -> DailyWeather

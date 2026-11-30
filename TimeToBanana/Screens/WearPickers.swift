@@ -4,7 +4,7 @@
 //
 //  Changing where and when on the Wear tab. Places: current location first,
 //  then starred and recent places, then a search by city or postal code.
-//  Time: now, or any date and time.
+//  Time: now, or any date and time up to 10 days ahead (as far as forecasts go).
 //
 
 import SwiftUI
@@ -105,6 +105,14 @@ struct TimePicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var date = Date()
 
+    /// The end of the last day with an hourly forecast.
+    private var latest: Date {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: Date())
+        let end = calendar.date(byAdding: .day, value: Tuning.hourlyDays + 1, to: start) ?? Date()
+        return end.addingTimeInterval(-60)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SheetHeader(title: "WHEN?") { dismiss() }
@@ -118,7 +126,7 @@ struct TimePicker: View {
                 }
                 .buttonStyle(PixelButtonStyle())
                 PixelText("OR PICK A DAY AND TIME", scale: 2, color: Palette.banana)
-                DatePicker("Run time", selection: $date, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                DatePicker("Run time", selection: $date, in: Date()...latest, displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
                     .tint(Palette.banana.color)
                     .labelsHidden()
@@ -131,16 +139,13 @@ struct TimePicker: View {
                     PixelText("USE \(Format.when(date))", scale: 2).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
-                if ForecastRouter.daysOut(from: Date(), to: date) > Tuning.hourlyDays {
-                    PixelText("MORE THAN 10 DAYS OUT: THERE'S NO FORECAST THAT FAR AHEAD YET.", scale: 1,
-                              color: Palette.lightGrey)
-                }
+                PixelText("FORECASTS GO 10 DAYS AHEAD.", scale: 1, color: Palette.lightGrey)
             }
             .padding(.horizontal, 16)
             Spacer()
         }
         .background(Palette.night.color.ignoresSafeArea())
-        .onAppear { date = wear.date ?? Date() }
+        .onAppear { date = min(wear.date ?? Date(), latest) }
     }
 }
 

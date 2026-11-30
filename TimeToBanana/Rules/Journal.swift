@@ -50,7 +50,7 @@ nonisolated struct RaceResult: Codable, Equatable, Sendable {
     var overallPlace: Int?
     var genderPlace: Int?
     var ageGroupPlace: Int?
-    /// Time to banana: finish line to banana in hand, in seconds. Optional (open question 16).
+    /// Time to banana: finish line to banana in hand, in seconds. Optional; Chris chose to keep it.
     var bananaSeconds: Double?
 }
 

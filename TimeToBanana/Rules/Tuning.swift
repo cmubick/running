@@ -66,10 +66,9 @@ nonisolated enum Tuning {
 
     // MARK: Forecast
 
-    /// Hourly forecasts reach this many days out (WeatherKit's 10-day forecast).
+    /// Hourly forecasts reach this many days out (WeatherKit's 10-day forecast). The
+    /// time picker stops here: Chris decided 10 days is enough (forecasts past it are poor).
     static let hourlyDays = 10
-    /// Long-range daily forecasts reach this far (AccuWeather's 45-day).
-    static let longRangeDays = 45
     /// Keep a forecast this long before asking again.
     static let cacheSeconds: TimeInterval = 30 * 60
     /// A picked place and time go back to "here, now" after the app is away this long.

@@ -58,9 +58,8 @@ final class WearModel {
         #if DEBUG
         if let fake = defaults.string(forKey: "fakeWeather") { hourly = FakeWeatherSource(kind: fake) }
         #endif
-        // Long-range and typical-weather sources wait on open questions 13 and 14
-        // (AccuWeather's price and the token server). Until then, past 10 days the
-        // tab says there's no forecast yet.
+        // Forecasts stop at 10 days (decided 2026-11-30). The long-range and
+        // typical-weather seams stay, empty, in case that changes.
         router = ForecastRouter(hourly: hourly, longRange: nil, typical: nil)
         // The last forecast, for opening offline.
         if let data = defaults.data(forKey: Self.lastKey),
