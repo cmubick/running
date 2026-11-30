@@ -460,8 +460,10 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   running right just behind their dog, over ground shaped by the real
   elevation, past a flag at each mile or km to a checkered finish. The scenery
   follows where the run went: trees, benches and a fence in a park; a river and
-  railing by the water; tall lit buildings in the city; houses, trees and a
-  picket fence in town; fields, fences, hay and a barn in the open. The HUD
+  railing by the water; houses, trees and a picket fence in town (the
+  default for any built-up place); two- to four-story shops with awnings on a
+  main street; towers only where the map shows buildings packed solid over a
+  wide area; fields, fences, hay and a barn in the open. The HUD
   shows distance, time, pace, heart rate and the kind of place. About 30
   seconds a run, with play, pause and a scrubber.
 - **How the scenery is chosen, privately:** from the colors of Apple's map

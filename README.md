@@ -107,7 +107,10 @@ pixelated into a map palette, route drawn on top) and pixel charts.
 with `UI/RunnerSideArt.swift` (the runner side on, limbs drawn from a 6-frame
 joint table) and `UI/SceneryArt.swift` (scenery per `Terrain`). Terrain comes
 from `RunArt.mapSnapshot`, which classifies the map's own colors around each
-route point on the phone (no route data leaves the device). The debug sample run
+route point on the phone (no route data leaves the device). A flat map can't
+tell a house from a tower, so built-up places default to houses; packed blocks
+nearby make a main street, and towers need solid buildings over a wide area too
+(`TerrainCounts.terrain(near:wide:)`). The debug sample run
 (`-sampleHealthRun YES`) includes a GPS loop, heart rate and cadence.
 
 ### Run Journal

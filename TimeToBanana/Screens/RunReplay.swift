@@ -25,17 +25,32 @@ struct RunReplay: View {
     @State private var terrain: [Terrain] = []
 
     private static let playSeconds = 30.0
-    private static let mapWidth = 120
-    private static let mapHeight = 120
-    private static let sceneWidth = 84
+    /// Points per map pixel. The map's size in pixels comes from the screen, so it
+    /// fills any phone at any text size.
+    private static let mapScale = 3
+    private static let sceneScale = 2
     private static let sceneHeight = 50
+    /// The map's size in pixels, set from the space available.
+    @State private var mapSize = MapSize(width: 120, height: 120)
+    /// What the map and terrain were made for, so a new size fetches them again.
+    @State private var snapshotSize: MapSize?
+
+    struct MapSize: Equatable {
+        var width: Int
+        var height: Int
+    }
     /// Meters of the run across the side-scroller.
     private static let window = 220.0
 
     private var unit: DistanceUnit { app.settings.distanceUnit }
 
     private var projection: RunArt.Projection? {
-        RunArt.Projection(details.route, width: Self.mapWidth, height: Self.mapHeight, padding: 6)
+        RunArt.Projection(details.route, width: mapSize.width, height: mapSize.height, padding: 6)
+    }
+
+    /// The side-scroller is half the map's width, in its own pixels.
+    private var sceneWidth: Int {
+        max(60, mapSize.width * Self.mapScale / 2 / Self.sceneScale)
     }
 
     var body: some View {
@@ -55,22 +70,23 @@ struct RunReplay: View {
                 let t = progress * details.durationSeconds
                 let frame = Int(timeline.date.timeIntervalSinceReferenceDate * 10)
                 VStack(spacing: 10) {
+                    // The map takes all the room there is.
                     GeometryReader { geometry in
-                        let mapScale = max(1, Int(geometry.size.width) / Self.mapWidth)
                         ZStack(alignment: .bottomLeading) {
                             if let projection {
-                                PixelImage(canvas: map(projection, at: t), scale: mapScale, label: "Map of the run")
+                                PixelImage(canvas: map(projection, at: t), scale: Self.mapScale, label: "Map of the run")
                             } else {
                                 Color.clear
                             }
                             PixelImage(canvas: scene(at: t, elevation: elevation, terrain: terrainByDistance, frame: frame),
-                                       scale: 2, label: "Your runner and buddy, replaying the run")
+                                       scale: Self.sceneScale, label: "Your runner and buddy, replaying the run")
                                 .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
                                 .padding(6)
                         }
-                        .frame(width: geometry.size.width, height: CGFloat(Self.mapHeight * mapScale), alignment: .topLeading)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .onAppear { fit(geometry.size) }
+                        .onChange(of: geometry.size) { _, size in fit(size) }
                     }
-                    .aspectRatio(CGFloat(Self.mapWidth) / CGFloat(Self.mapHeight), contentMode: .fit)
                     .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
                     hud(at: t, terrain: terrain(at: RunAnalysis.value(at: t, in: details.distance) ?? 0, in: terrainByDistance))
                 }
@@ -92,15 +108,25 @@ struct RunReplay: View {
                 .tint(Palette.banana.color)
                 .accessibilityLabel("Replay position")
             }
-            Spacer(minLength: 0)
         }
         .padding(16)
         .background(Palette.night.color.ignoresSafeArea())
-        .task {
-            guard let projection, !details.route.isEmpty,
+        .task(id: mapSize) {
+            guard snapshotSize != mapSize, let projection, !details.route.isEmpty,
                   let snapshot = await RunArt.mapSnapshot(projection, route: details.route) else { return }
             mapBackground = snapshot.canvas
             terrain = snapshot.terrain
+            snapshotSize = mapSize
+        }
+    }
+
+    /// Sizes the map in pixels to fill `size` points.
+    private func fit(_ size: CGSize) {
+        let fitted = MapSize(width: max(40, Int(size.width) / Self.mapScale),
+                             height: max(40, Int(size.height) / Self.mapScale))
+        if fitted != mapSize {
+            mapSize = fitted
+            mapBackground = nil
         }
     }
 
@@ -160,7 +186,7 @@ struct RunReplay: View {
 
     private func scene(at t: Double, elevation: [TimedValue], terrain stops: [(meters: Double, terrain: Terrain)],
                        frame: Int) -> PixelCanvas {
-        let width = Self.sceneWidth, height = Self.sceneHeight
+        let width = sceneWidth, height = Self.sceneHeight
         let here = RunAnalysis.value(at: t, in: details.distance) ?? 0
         let metersPerPixel = Self.window / Double(width)
         var canvas = SkyArt.canvas(SkyLook(cover: .partly), width: width, height: height, frame: Int(here / 4))

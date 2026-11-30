@@ -110,9 +110,9 @@ enum SceneryArt {
                 canvas.draw(PixelSprite(hay, colors: palette), x: x, y: ground)
             }
         case .city:
-            // Tall buildings shoulder to shoulder, windows lit at random.
+            // Towers shoulder to shoulder, windows lit at random.
             if world % 11 == 0 {
-                let tall = 14 + hash(world) % 22
+                let tall = 22 + hash(world) % 16
                 let shade = [PixelColor(0x5C6478), PixelColor(0x707890), PixelColor(0x4C5468)][hash(world, 4) % 3]
                 canvas.fill(x: x, y: ground, width: 10, height: tall, shade)
                 for wy in stride(from: ground + 2, to: ground + tall - 1, by: 3) {
@@ -121,6 +121,26 @@ enum SceneryArt {
                         canvas.set(wx, wy, lit ? PixelColor(0xF8D878) : PixelColor(0x2C3040))
                     }
                 }
+            }
+        case .downtown:
+            // A main street: two- to four-story shops with awnings, a tree now and then.
+            if world % 13 == 0 && hash(world, 11) < 800 {
+                let stories = 2 + hash(world) % 3
+                let tall = stories * 4 + 1
+                let shade = [PixelColor(0xB8745C), PixelColor(0xC8A878), PixelColor(0x9C8CA0), PixelColor(0xD8C8A8)][hash(world, 9) % 4]
+                canvas.fill(x: x, y: ground, width: 12, height: tall, shade)
+                canvas.fill(x: x, y: ground + tall - 1, width: 12, height: 1, shade.darker(0.7))
+                // Shop window and awning on the ground floor, windows above.
+                canvas.fill(x: x + 2, y: ground + 1, width: 8, height: 2, PixelColor(0x3C78C8))
+                let awning = [PixelColor(0x2C8C3C), PixelColor(0xB83C28), PixelColor(0x3C78C8)][hash(world, 10) % 3]
+                canvas.fill(x: x + 1, y: ground + 3, width: 10, height: 1, awning)
+                for story in 1..<stories {
+                    for wx in stride(from: x + 2, to: x + 10, by: 3) {
+                        canvas.fill(x: wx, y: ground + story * 4 + 1, width: 2, height: 2, PixelColor(0xF0E8D8))
+                    }
+                }
+            } else if world % 13 == 0 {
+                canvas.draw(PixelSprite(tree, colors: palette), x: x, y: ground)
             }
         case .suburb:
             if world % 17 == 0 && hash(world) < 750 {
@@ -143,7 +163,7 @@ enum SceneryArt {
     /// The ground's color by terrain: sidewalk in town, a dirt path elsewhere, boards by the water.
     static func groundColors(_ terrain: Terrain) -> (top: PixelColor, fill: PixelColor) {
         switch terrain {
-        case .city: (PixelColor(0xBCBCBC), PixelColor(0x8C8C8C))
+        case .city, .downtown: (PixelColor(0xBCBCBC), PixelColor(0x8C8C8C))
         case .suburb: (PixelColor(0xD8D0C0), PixelColor(0xA89C8C))
         case .water: (PixelColor(0xA87C4C), PixelColor(0x7C5C34))
         case .park, .open: (Palette.green, PixelColor(0xA88858))

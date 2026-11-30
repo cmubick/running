@@ -98,15 +98,19 @@ enum RunArt {
         let terrain = route.map { point -> Terrain in
             let (px, py) = projection.precisePixel(point.latitude, point.longitude)
             let cx = Int(px * sx), cy = height - 1 - Int(py * sy)
-            var counts = TerrainCounts()
-            let radius = 14
-            for y in stride(from: cy - radius, through: cy + radius, by: 2) where y >= 0 && y < height {
-                for x in stride(from: cx - radius, through: cx + radius, by: 2) where x >= 0 && x < width {
-                    let i = (y * width + x) * 4
-                    counts.add(r: bytes[i], g: bytes[i + 1], b: bytes[i + 2])
+            func counts(radius: Int, step: Int) -> TerrainCounts {
+                var counts = TerrainCounts()
+                for y in stride(from: cy - radius, through: cy + radius, by: step) where y >= 0 && y < height {
+                    for x in stride(from: cx - radius, through: cx + radius, by: step) where x >= 0 && x < width {
+                        let i = (y * width + x) * 4
+                        counts.add(r: bytes[i], g: bytes[i + 1], b: bytes[i + 2])
+                    }
                 }
+                return counts
             }
-            return counts.terrain
+            // Close by for what's beside the path, and a wider look so one dense block
+            // doesn't turn a small town into a city.
+            return TerrainCounts.terrain(near: counts(radius: 14, step: 2), wide: counts(radius: 48, step: 4))
         }
         return (canvas, Terrain.smoothed(terrain))
     }
@@ -241,13 +245,14 @@ enum RunArt {
 
 /// What kind of place a stretch of the run went through, for the replay's scenery.
 enum Terrain: Equatable {
-    case park, water, city, suburb, open
+    case park, water, city, downtown, suburb, open
 
     var name: String {
         switch self {
         case .park: "PARK"
         case .water: "RIVER"
         case .city: "CITY"
+        case .downtown: "MAIN ST"
         case .suburb: "TOWN"
         case .open: "OPEN"
         }
@@ -285,12 +290,24 @@ struct TerrainCounts {
         else { land += 1 }
     }
 
+    func share(_ count: Int) -> Double { Double(count) / Double(max(total, 1)) }
+
+    /// What the path itself ran through, from the colors close by.
     var terrain: Terrain {
-        let n = Double(max(total, 1))
-        if Double(water) / n > 0.3 { return .water }
-        if Double(green) / n > 0.3 { return .park }
-        if Double(building) / n > 0.28 { return .city }
-        if Double(road) / n > 0.12 || Double(building) / n > 0.08 { return .suburb }
-        return Double(green) / n > 0.12 ? .park : .open
+        if share(water) > 0.3 { return .water }
+        if share(green) > 0.3 { return .park }
+        if share(road) > 0.12 || share(building) > 0.08 { return .suburb }
+        return share(green) > 0.12 ? .park : .open
+    }
+
+    /// The flat map can't tell a house from a tower, so built-up places are houses
+    /// unless the buildings are packed solid, close by and all around. Big-city
+    /// towers need that over a wide area too; a few packed blocks are a main street.
+    static func terrain(near: TerrainCounts, wide: TerrainCounts) -> Terrain {
+        let base = near.terrain
+        guard base == .suburb else { return base }
+        if near.share(near.building) > 0.55 && wide.share(wide.building) > 0.5 && wide.share(wide.green) < 0.08 { return .city }
+        if near.share(near.building) > 0.4 && wide.share(wide.building) > 0.3 { return .downtown }
+        return .suburb
     }
 }

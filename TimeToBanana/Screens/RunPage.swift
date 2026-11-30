@@ -71,8 +71,9 @@ struct RunPage: View {
         }
         .background(Palette.night.color.ignoresSafeArea())
         .task {
-            // No readable details: ask Health for them again.
-            guard details == nil, let id = entry?.healthID else { return }
+            // No readable details, or saved by an older version: ask Health for them again.
+            guard let id = entry?.healthID,
+                  details == nil || (details?.formatVersion ?? 0) < RunDetails.currentFormat else { return }
             fetching = true
             if await HealthImporter.shared.refetch(healthID: id) { reloads += 1 }
             fetching = false
@@ -316,6 +317,15 @@ struct RunPage: View {
             VStack(alignment: .leading, spacing: 6) {
                 PixelText("ALL THE DATA", scale: 2, color: Palette.banana)
                 PixelText("EVERYTHING APPLE HEALTH HAD FOR THIS RUN IS SAVED ON THIS PHONE.", scale: 1, color: Palette.lightGrey)
+                // The raw file, to send if something looks wrong. Only goes where the runner sends it.
+                ShareLink(item: RunDetailsFile.url(for: details.healthID)) {
+                    PixelText("SHARE THIS RUN'S DATA FILE", scale: 1)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Palette.panelLight.color)
+                        .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 2))
+                }
+                .accessibilityLabel("Share this run's data file")
                 ForEach(counts, id: \.0) { item in
                     HStack {
                         PixelText(item.0, scale: 1, color: Palette.lightGrey)
