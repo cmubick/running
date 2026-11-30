@@ -92,6 +92,20 @@ Debug builds: `-sampleHealthRun YES` saves a made-up 5-mile run to Health in the
 simulator, to see the import work (it asks for write access; release builds
 never do).
 
+### Run details, records and replay
+
+Each imported run's full Health data (route, distance stream, heart rate,
+cadence, power, speed, stride, vertical oscillation, ground contact time,
+energy, metadata) is saved as `Application Support/runs/<workout id>.json`
+(`Rules/RunDetails.swift`), separate from the journal. `RunAnalysis` works out
+splits, best efforts (a sliding window over the distance stream), elevation
+gain and averages; tested. `Rules/Records.swift` finds personal records from
+races, runs near a standard distance, and best efforts. `Screens/RunPage.swift`
+shows it all with an 8-bit map (`UI/RunArt.swift`: an MKMapSnapshotter image
+pixelated into a map palette, route drawn on top) and pixel charts.
+`Screens/RunReplay.swift` is the side-scroller replay. The debug sample run
+(`-sampleHealthRun YES`) includes a GPS loop, heart rate and cadence.
+
 ### Run Journal
 
 `Rules/Journal.swift`: runs and races in one JSON file

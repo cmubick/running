@@ -441,6 +441,24 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   the run into a finished race: its distance becomes the race distance
   (snapped to 5K, 10K, half or marathon when within 5%) and its time the
   finish time. An imported race can go back with NOT A RACE, JUST A RUN.
+- **Everything about the run is kept** (Chris, 2026-11-30): the GPS route, the
+  distance as it built up, heart rate, cadence, power, speed, stride,
+  vertical oscillation, ground contact time, energy and the workout's metadata,
+  one file per run on the phone, so later versions can show more. Runs imported
+  earlier get their details fetched on the next sync. Health asks once for the
+  extra data types.
+- **Run page:** tapping an imported run opens it: an 8-bit map (Apple's map
+  shrunk and squeezed into the palette) with the route, distance, time, pace,
+  climb, heart rate, cadence and energy, best efforts, mile or km splits with
+  bars and heart rate, pixel charts of pace, heart rate and elevation, running
+  form numbers, and ALL THE DATA. EDIT opens the usual editor.
+- **Best efforts count as PRs:** the fastest mile, 5K, 10K, half or marathon
+  anywhere inside a longer run, from the distance samples, like Strava.
+- **Replay:** an 8-bit side-scroller of the run. The runner and buddy jog over
+  ground shaped by the real elevation, past a flag at each mile or km to the
+  finish line, with a mini map and moving dot, and a HUD of distance, time,
+  pace and heart rate. About 30 seconds for a whole run, with play, pause and a
+  scrubber.
 - **Privacy:** Health data stays on the phone; nothing is collected.
 - **Android:** Health Connect later, the same way.
 

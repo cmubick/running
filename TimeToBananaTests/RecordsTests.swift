@@ -66,3 +66,79 @@ struct RecordsTests {
         #expect(Journal.newRecords(before: journal.personalRecords(), after: journal.personalRecords()).isEmpty)
     }
 }
+
+struct RunAnalysisTests {
+    /// A steady run at `pace` seconds per km, with one faster km in the middle.
+    private func details(km: Int, pace: Double, fastKm: Int? = nil, fastPace: Double = 0) -> RunDetails {
+        var t = 0.0
+        var series = [TimedValue(t: 0, v: 0)]
+        for k in 1...km {
+            t += k == fastKm ? fastPace : pace
+            series.append(TimedValue(t: t, v: Double(k) * 1000))
+        }
+        return RunDetails(healthID: "h", start: Date(timeIntervalSince1970: 1_796_000_000), durationSeconds: t,
+                          source: "Watch", distance: series)
+    }
+
+    @Test func timeAtADistanceInterpolates() {
+        let run = details(km: 2, pace: 300)
+        #expect(RunAnalysis.time(at: 500, in: run.distance) == 150)
+        #expect(RunAnalysis.time(at: 2500, in: run.distance) == nil)
+    }
+
+    @Test func kilometerSplits() {
+        let run = details(km: 3, pace: 300, fastKm: 2, fastPace: 270)
+        let splits = RunAnalysis.splits(run, unit: .kilometers)
+        #expect(splits.map(\.seconds) == [300, 270, 300])
+        #expect(splits[1].pace(.kilometers) == 270)
+    }
+
+    @Test func mileSplitsEndWithAShortOne() {
+        let run = details(km: 5, pace: 300)
+        let splits = RunAnalysis.splits(run, unit: .miles)
+        #expect(splits.count == 4)
+        #expect(abs(splits.last!.meters - (5000 - 3 * Units.metersPerMile)) < 0.01)
+    }
+
+    @Test func bestEffortFindsTheFastestStretch() {
+        // 16 km at 5:00/km, with km 9 at 4:00: the best 5K includes that km.
+        let run = details(km: 16, pace: 300, fastKm: 9, fastPace: 240)
+        #expect(RunAnalysis.bestEffort(meters: 5000, in: run.distance) == 1440)
+        #expect(RunAnalysis.bestEffort(meters: 21097.5, in: run.distance) == nil)
+        let efforts = RunAnalysis.bestEfforts(run)
+        #expect(efforts[.fiveK] == 1440 && efforts[.tenK] == 2940)
+        #expect(efforts[.half] == nil)
+    }
+
+    @Test func aBest5KInsideALongerRunIsARecord() {
+        var journal = Journal()
+        journal.save(JournalEntry(date: Date(), race: RaceInfo(name: "5K", distance: .fiveK,
+                                                              result: RaceResult(finishSeconds: 1500))))
+        var long = JournalEntry(date: Date(), distanceMeters: 16000, durationSeconds: 4740)
+        long.bestEfforts = ["fiveK": 1440, "tenK": 2940]
+        journal.save(long)
+        let records = journal.personalRecords()
+        let five = records.first { $0.distance == .fiveK }!
+        #expect(five.seconds == 1440 && five.withinLongerRun && five.entryID == long.id)
+        #expect(records.first { $0.distance == .tenK }?.seconds == 2940)
+    }
+
+    @Test func elevationGainIgnoresWiggles() {
+        let points = [100.0, 101, 100, 105, 104, 110, 108].enumerated().map {
+            RoutePoint(t: Double($0.offset), latitude: 0, longitude: 0, altitude: $0.element)
+        }
+        // Up 5, a 1 m dip, then up 6: 11 m climbed. The 1 m wiggle at the start is ignored.
+        #expect(RunAnalysis.elevationGain(points) == 11)
+    }
+
+    @Test func detailsSaveAndLoad() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("runs-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var run = details(km: 2, pace: 300)
+        run.route = [RoutePoint(t: 0, latitude: 45.5, longitude: -122.6, altitude: 30)]
+        run.heartRate = [TimedValue(t: 10, v: 150)]
+        run.metadata = ["HKIndoorWorkout": "0"]
+        try RunDetailsFile.save(run, in: folder)
+        #expect(RunDetailsFile.load("h", in: folder) == run)
+    }
+}

@@ -21,7 +21,8 @@ Store and Google Play for "Time to Banana" and "TTB" (requirements section 9).
   Apple's current guidance on declaring WeatherKit location use before
   submitting** (requirements section 7).
 - **Health:** the app reads running workouts from Apple Health (read only) to
-  fill the journal. Health data stays on the device, so it is still Data Not
+  fill the journal, with their routes, heart rate, cadence, power, stride and
+  energy, kept on the device for the run page. Health data stays on the device, so it is still Data Not
   Collected. HealthKit apps must have a privacy policy, and it covers Health.
 - **Privacy policy URL:** https://cmubick.github.io/running/privacy.html
 - **Support URL:** https://cmubick.github.io/running/

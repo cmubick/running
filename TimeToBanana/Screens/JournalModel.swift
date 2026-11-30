@@ -71,6 +71,15 @@ final class JournalModel {
         write()
     }
 
+    /// Records the best efforts found in a run's detailed data.
+    func setBestEfforts(_ efforts: [RecordDistance: Double], forHealthID id: String) {
+        guard let index = journal.entries.firstIndex(where: { $0.healthID == id }) else { return }
+        var entry = journal.entries[index]
+        entry.bestEfforts = Dictionary(uniqueKeysWithValues: efforts.map { ($0.key.rawValue, $0.value) })
+        journal.save(entry)
+        write()
+    }
+
     /// Merges runs from Apple Health and saves. Returns how many were new.
     func importRuns(_ runs: [HealthRun]) -> Int {
         guard !runs.isEmpty else { return 0 }

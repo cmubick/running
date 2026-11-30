@@ -24,7 +24,11 @@ struct RecordsPanel: View {
                 ForEach(journal.records, id: \.distance) { record in
                     Button {
                         Haptics.tap()
-                        sheet = .edit(record.entryID)
+                        if let id = journal.entry(record.entryID)?.healthID, RunDetailsFile.exists(id) {
+                            sheet = .run(record.entryID)
+                        } else {
+                            sheet = .edit(record.entryID)
+                        }
                     } label: {
                         HStack {
                             PixelText(record.distance.name, scale: 2, color: Palette.lightGrey)
@@ -34,6 +38,7 @@ struct RecordsPanel: View {
                             Spacer()
                             PixelText(PaceMath.time(record.seconds) + " · " + Format.dayMonth(record.date), scale: 2)
                         }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(record.distance.name.capitalized) record, \(PaceMath.time(record.seconds)), \(Format.dayMonth(record.date).capitalized)")

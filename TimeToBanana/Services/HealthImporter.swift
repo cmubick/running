@@ -10,6 +10,7 @@
 //  changed since last time. Health data never leaves the phone.
 //
 
+import CoreLocation
 import Foundation
 import HealthKit
 import Observation
@@ -39,9 +40,18 @@ final class HealthImporter {
 
     static var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
+    /// Everything worth keeping about a run. Health asks about any new ones the
+    /// next time the app asks, so adding types later is fine.
     private var readTypes: Set<HKObjectType> {
-        [HKObjectType.workoutType(), HKQuantityType(.distanceWalkingRunning)]
+        var types: Set<HKObjectType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
+        for identifier in Self.quantityTypes { types.insert(HKQuantityType(identifier)) }
+        return types
     }
+
+    private static let quantityTypes: [HKQuantityTypeIdentifier] = [
+        .distanceWalkingRunning, .heartRate, .stepCount, .runningPower, .runningSpeed, .runningStrideLength,
+        .runningVerticalOscillation, .runningGroundContactTime, .activeEnergyBurned,
+    ]
 
     /// Asks for permission (Health shows its own sheet the first time), then syncs
     /// and starts watching for new runs.
@@ -71,7 +81,11 @@ final class HealthImporter {
     func resume() {
         guard Self.isAvailable else { return }
         startWatching()
-        Task { await sync() }
+        Task {
+            // Asks only about data types added since the runner last said yes.
+            try? await store.requestAuthorization(toShare: [], read: readTypes)
+            await sync()
+        }
     }
 
     private func startWatching() {
@@ -112,11 +126,135 @@ final class HealthImporter {
             status = .failed
             return
         }
-        let runs = workouts.map(Self.run(from:))
+        var runs: [HealthRun] = []
+        for workout in workouts {
+            var run = Self.run(from: workout)
+            if let details = await details(for: workout) {
+                try? RunDetailsFile.save(details)
+                run.bestEfforts = RunAnalysis.bestEfforts(details)
+            }
+            runs.append(run)
+        }
         let added = journal.importRuns(runs)
         if let newAnchor { saveAnchor(newAnchor) }
+        await backfillDetails()
         lastSync = Date()
         status = .synced(added: added)
+    }
+
+    /// Runs imported before the app kept full details: fetch them now, once each.
+    private func backfillDetails() async {
+        guard let journal else { return }
+        let missing = journal.journal.entries.compactMap(\.healthID).filter { !RunDetailsFile.exists($0) }
+        for id in missing {
+            guard let uuid = UUID(uuidString: id), let workout = await workout(uuid),
+                  let details = await details(for: workout) else { continue }
+            try? RunDetailsFile.save(details)
+            journal.setBestEfforts(RunAnalysis.bestEfforts(details), forHealthID: id)
+        }
+    }
+
+    private func workout(_ uuid: UUID) async -> HKWorkout? {
+        await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(sampleType: .workoutType(), predicate: HKQuery.predicateForObject(with: uuid),
+                                      limit: 1, sortDescriptors: nil) { _, samples, _ in
+                continuation.resume(returning: samples?.first as? HKWorkout)
+            }
+            store.execute(query)
+        }
+    }
+
+    // MARK: Details
+
+    /// Everything Health has for one workout.
+    func details(for workout: HKWorkout) async -> RunDetails? {
+        let start = workout.startDate
+        func offset(_ date: Date) -> Double { date.timeIntervalSince(start) }
+        var details = RunDetails(healthID: workout.uuid.uuidString, start: start, durationSeconds: workout.duration,
+                                 source: workout.sourceRevision.source.name)
+
+        // Distance, as it built up.
+        let distanceSamples = await quantitySamples(.distanceWalkingRunning, for: workout)
+        var total = 0.0
+        details.distance = [TimedValue(t: 0, v: 0)]
+        for sample in distanceSamples {
+            total += sample.quantity.doubleValue(for: .meter())
+            details.distance.append(TimedValue(t: offset(sample.endDate), v: total))
+        }
+        if distanceSamples.isEmpty, let meters = workout.statistics(for: HKQuantityType(.distanceWalkingRunning))?
+            .sumQuantity()?.doubleValue(for: .meter()) {
+            // Only a total: a straight line, so splits are even and only whole-run records count.
+            details.distance.append(TimedValue(t: workout.duration, v: meters))
+        }
+
+        func series(_ identifier: HKQuantityTypeIdentifier, unit: HKUnit, perMinute: Bool = false) async -> [TimedValue] {
+            await quantitySamples(identifier, for: workout).map { sample in
+                var value = sample.quantity.doubleValue(for: unit)
+                if perMinute {
+                    let minutes = max(sample.endDate.timeIntervalSince(sample.startDate) / 60, 1.0 / 60)
+                    value /= minutes
+                }
+                return TimedValue(t: offset(sample.startDate), v: value)
+            }
+        }
+        details.heartRate = await series(.heartRate, unit: HKUnit.count().unitDivided(by: .minute()))
+        details.cadence = await series(.stepCount, unit: .count(), perMinute: true)
+        details.power = await series(.runningPower, unit: .watt())
+        details.speed = await series(.runningSpeed, unit: HKUnit.meter().unitDivided(by: .second()))
+        details.strideLength = await series(.runningStrideLength, unit: .meter())
+        details.verticalOscillation = await series(.runningVerticalOscillation, unit: .meterUnit(with: .centi))
+        details.groundContactTime = await series(.runningGroundContactTime, unit: .secondUnit(with: .milli))
+        details.activeEnergyKilocalories = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?
+            .sumQuantity()?.doubleValue(for: .kilocalorie())
+        details.route = await route(for: workout).map { location in
+            RoutePoint(t: offset(location.timestamp), latitude: location.coordinate.latitude,
+                       longitude: location.coordinate.longitude,
+                       altitude: location.verticalAccuracy >= 0 ? location.altitude : nil,
+                       horizontalAccuracy: location.horizontalAccuracy)
+        }
+        for (key, value) in workout.metadata ?? [:] {
+            details.metadata[key] = "\(value)"
+        }
+        return details
+    }
+
+    /// Samples of one type recorded during the workout, oldest first.
+    private func quantitySamples(_ identifier: HKQuantityTypeIdentifier, for workout: HKWorkout) async -> [HKQuantitySample] {
+        let predicate = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate,
+                                                    options: .strictStartDate)
+        let sort = [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+        return await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(sampleType: HKQuantityType(identifier), predicate: predicate,
+                                      limit: HKObjectQueryNoLimit, sortDescriptors: sort) { _, samples, _ in
+                continuation.resume(returning: (samples as? [HKQuantitySample]) ?? [])
+            }
+            store.execute(query)
+        }
+    }
+
+    /// The GPS route, if the workout has one.
+    private func route(for workout: HKWorkout) async -> [CLLocation] {
+        let routes: [HKWorkoutRoute] = await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(sampleType: HKSeriesType.workoutRoute(),
+                                      predicate: HKQuery.predicateForObjects(from: workout),
+                                      limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
+                continuation.resume(returning: (samples as? [HKWorkoutRoute]) ?? [])
+            }
+            store.execute(query)
+        }
+        var locations: [CLLocation] = []
+        for route in routes {
+            let batch: [CLLocation] = await withCheckedContinuation { continuation in
+                var all: [CLLocation] = []
+                let query = HKWorkoutRouteQuery(route: route) { _, batch, done, error in
+                    all += batch ?? []
+                    if done || error != nil { continuation.resume(returning: all) }
+                }
+                store.execute(query)
+            }
+            locations += batch
+        }
+        return locations.sorted { $0.timestamp < $1.timestamp }
     }
 
     static func run(from workout: HKWorkout) -> HealthRun {
@@ -127,25 +265,62 @@ final class HealthImporter {
     }
 
     #if DEBUG
-    /// Saves a made-up 5-mile run to Health, for checking the import in the simulator:
-    /// `-sampleHealthRun YES`. Asks for permission to write workouts.
+    /// Saves a made-up 5-mile run to Health, with a GPS loop, distance every 10
+    /// seconds, heart rate and cadence, for checking the import and the run page in
+    /// the simulator: `-sampleHealthRun YES`. Asks for permission to write.
     func addSampleRun() async {
         guard Self.isAvailable else { return }
-        let types: Set<HKSampleType> = [.workoutType(), HKQuantityType(.distanceWalkingRunning)]
+        let types: Set<HKSampleType> = [.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.distanceWalkingRunning),
+                                        HKQuantityType(.heartRate), HKQuantityType(.stepCount)]
         guard (try? await store.requestAuthorization(toShare: types, read: readTypes)) != nil else { return }
+        let duration = 45.0 * 60
         let end = Date().addingTimeInterval(-3600)
-        let start = end.addingTimeInterval(-45 * 60)
+        let start = end.addingTimeInterval(-duration)
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .running
+        configuration.locationType = .outdoor
         let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: .local())
+        let routeBuilder = HKWorkoutRouteBuilder(healthStore: store, device: .local())
+        let totalMeters = 5 * Units.metersPerMile
         do {
             try await builder.beginCollection(at: start)
-            let distance = HKQuantitySample(type: HKQuantityType(.distanceWalkingRunning),
-                                            quantity: HKQuantity(unit: .mile(), doubleValue: 5),
-                                            start: start, end: end)
-            try await builder.addSamples([distance])
+            var samples: [HKSample] = []
+            var locations: [CLLocation] = []
+            let step = 10.0
+            var t = 0.0
+            var meters = 0.0
+            while t < duration {
+                // Faster in the middle mile, slower up the hill at the end.
+                let progress = t / duration
+                let speed = totalMeters / duration * (progress > 0.4 && progress < 0.6 ? 1.15 : (progress > 0.85 ? 0.85 : 0.98))
+                let a = start.addingTimeInterval(t), b = start.addingTimeInterval(t + step)
+                let piece = speed * step
+                meters += piece
+                samples.append(HKQuantitySample(type: HKQuantityType(.distanceWalkingRunning),
+                                                quantity: HKQuantity(unit: .meter(), doubleValue: piece), start: a, end: b))
+                samples.append(HKQuantitySample(type: HKQuantityType(.heartRate),
+                                                quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()),
+                                                                     doubleValue: 140 + 25 * progress + 6 * sin(t / 60)),
+                                                start: a, end: a))
+                samples.append(HKQuantitySample(type: HKQuantityType(.stepCount),
+                                                quantity: HKQuantity(unit: .count(), doubleValue: 28 + 2 * sin(t / 90)),
+                                                start: a, end: b))
+                // A loop around a park, with a hill near the end.
+                let angle = meters / totalMeters * 2 * Double.pi
+                let latitude = 45.53 + 0.012 * sin(angle) + 0.003 * sin(3 * angle)
+                let longitude = -122.68 + 0.018 * cos(angle)
+                let altitude = 40 + 35 * max(0, sin(angle - 4.4))
+                locations.append(CLLocation(coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
+                                            altitude: altitude, horizontalAccuracy: 5, verticalAccuracy: 3,
+                                            timestamp: b))
+                t += step
+            }
+            try await builder.addSamples(samples)
+            try await routeBuilder.insertRouteData(locations)
             try await builder.endCollection(at: end)
-            _ = try await builder.finishWorkout()
+            if let workout = try await builder.finishWorkout() {
+                try await routeBuilder.finishRoute(with: workout, metadata: nil)
+            }
         } catch {
             print("sample run failed: \(error)")
         }

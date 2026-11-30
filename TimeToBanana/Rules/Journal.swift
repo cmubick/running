@@ -92,6 +92,9 @@ nonisolated struct JournalEntry: Codable, Equatable, Identifiable, Sendable {
     var healthID: String?
     /// The app that recorded it, like "Garmin Connect".
     var healthSource: String?
+    /// The fastest mile, 5K and so on inside this run, from Health's detailed
+    /// data: record distance raw value to seconds.
+    var bestEfforts: [String: Double]?
 
     var isRace: Bool { race != nil }
 
@@ -255,6 +258,8 @@ nonisolated struct HealthRun: Equatable, Sendable {
     var meters: Double?
     /// The app that recorded it, like "Garmin Connect".
     var source: String
+    /// The fastest efforts inside the run, if Health had the detail to work them out.
+    var bestEfforts: [RecordDistance: Double] = [:]
 }
 
 extension Journal {
@@ -293,6 +298,9 @@ extension JournalEntry {
         durationSeconds = run.durationSeconds
         if let meters = run.meters, meters > 0 { distanceMeters = meters }
         healthSource = run.source
+        if !run.bestEfforts.isEmpty {
+            bestEfforts = Dictionary(uniqueKeysWithValues: run.bestEfforts.map { ($0.key.rawValue, $0.value) })
+        }
     }
 
     /// A hand-typed run (not from Health, not a race) on the run's day, with no
@@ -368,6 +376,7 @@ extension Journal {
         race.date = run.date
         race.healthID = run.healthID
         race.healthSource = run.healthSource
+        race.bestEfforts = run.bestEfforts
         race.distanceMeters = run.distanceMeters
         race.durationSeconds = run.durationSeconds
         if race.race?.result == nil { race.race?.result = RaceResult() }

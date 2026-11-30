@@ -15,6 +15,7 @@ enum JournalSheet: Identifiable {
     case edit(UUID)
     case results(UUID)
     case celebrate(UUID)
+    case run(UUID)
 
     var id: String {
         switch self {
@@ -23,6 +24,7 @@ enum JournalSheet: Identifiable {
         case .edit(let id): "edit-\(id)"
         case .results(let id): "results-\(id)"
         case .celebrate(let id): "celebrate-\(id)"
+        case .run(let id): "run-\(id)"
         }
     }
 }
@@ -75,7 +77,12 @@ struct JournalScreen: View {
                     ForEach(list) { entry in
                         Button {
                             Haptics.tap()
-                            sheet = .edit(entry.id)
+                            // Runs with Health details open their run page; the rest, the editor.
+                            if let id = entry.healthID, RunDetailsFile.exists(id) {
+                                sheet = .run(entry.id)
+                            } else {
+                                sheet = .edit(entry.id)
+                            }
                         } label: {
                             EntryRow(entry: entry)
                         }
@@ -107,6 +114,8 @@ struct JournalScreen: View {
                 if let entry = journal.entry(id) { EntryEditor(entry: entry, sheet: $sheet, resultsFirst: true) }
             case .celebrate(let id):
                 if let entry = journal.entry(id) { RaceDoneSheet(entry: entry) }
+            case .run(let id):
+                RunPage(entryID: id, sheet: $sheet)
             }
         }
         .confirmationDialog("Delete this entry?", isPresented: Binding(get: { deleting != nil },

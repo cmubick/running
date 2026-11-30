@@ -61,6 +61,8 @@ nonisolated struct PersonalRecord: Equatable, Sendable {
     var entryID: UUID
     var date: Date
     var fromRace: Bool
+    /// Set inside a longer run (a best effort), rather than over the whole run.
+    var withinLongerRun = false
 }
 
 extension Journal {
@@ -80,12 +82,22 @@ extension Journal {
     /// Times faster than the world record are ignored, as typos.
     nonisolated func personalRecords() -> [PersonalRecord] {
         var best: [RecordDistance: PersonalRecord] = [:]
+        func consider(_ record: PersonalRecord) {
+            guard record.distance.meters / record.seconds <= PaceMath.fastest else { return }
+            if let current = best[record.distance], current.seconds <= record.seconds { return }
+            best[record.distance] = record
+        }
         for entry in entries {
-            guard let (distance, seconds) = Journal.recordEffort(entry) else { continue }
-            guard distance.meters / seconds <= PaceMath.fastest else { continue }
-            if let current = best[distance], current.seconds <= seconds { continue }
-            best[distance] = PersonalRecord(distance: distance, seconds: seconds, entryID: entry.id, date: entry.date,
-                                            fromRace: entry.race != nil)
+            if let (distance, seconds) = Journal.recordEffort(entry) {
+                consider(PersonalRecord(distance: distance, seconds: seconds, entryID: entry.id, date: entry.date,
+                                        fromRace: entry.race != nil))
+            }
+            // The fastest stretches inside the run count too, like a best 5K in a 10-miler,
+            // when Apple Health had the detail to find them.
+            for (distance, seconds) in entry.bestEffortTimes {
+                consider(PersonalRecord(distance: distance, seconds: seconds, entryID: entry.id, date: entry.date,
+                                        fromRace: false, withinLongerRun: true))
+            }
         }
         return RecordDistance.allCases.compactMap { best[$0] }
     }
