@@ -8,8 +8,8 @@
 //  the run's real elevation, past scenery for the kind of place it was (park,
 //  river, city, suburb, open fields) and a flag at every mile or kilometer. A
 //  HUD shows distance, time, pace and heart rate. A whole run plays in about 30
-//  seconds; the slider scrubs. With sound on, a new chiptune plays each time
-//  (ReplaySong) and a ding marks every flag.
+//  seconds; the slider scrubs. With sound on, a chiptune plays (ReplaySongs,
+//  the next one each time) and a ding marks every flag.
 //
 
 import SwiftUI
@@ -136,13 +136,12 @@ struct RunReplay: View {
         .padding(16)
         .background(Palette.night.color.ignoresSafeArea())
         .task {
-            // A new song each replay: the run, plus how many replays have played.
+            // The next song each replay, so replays in a row don't repeat.
             let count = UserDefaults.standard.integer(forKey: Self.replayCountKey) + 1
             UserDefaults.standard.set(count, forKey: Self.replayCountKey)
-            let song = ReplaySong(meters: details.totalMeters, isRace: isRace,
-                                  seed: ReplaySong.seed(runID: details.healthID, replayNumber: count),
-                                  seconds: Self.playSeconds)
-            let samples = await Task.detached(priority: .userInitiated) { song.render() }.value
+            let song = ReplaySongs.song(meters: details.totalMeters, isRace: isRace, replayNumber: count)
+            let seconds = Self.playSeconds
+            let samples = await Task.detached(priority: .userInitiated) { ReplaySongs.render(song, seconds: seconds) }.value
             Sounds.shared.loadSong(samples)
             songLoaded = true
             if playing { Sounds.shared.playSong(from: progress) }

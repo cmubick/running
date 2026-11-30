@@ -160,6 +160,7 @@ final class Sounds {
     private var isSetUp = false
     /// The replay's song, on its own voice.
     private let songVoice = AVAudioPlayerNode()
+    private let songFormat = AVAudioFormat(standardFormatWithSampleRate: Chiptune.sampleRate, channels: 1)!
     private var song: AVAudioPCMBuffer?
 
     /// Makes every sound and sets up the audio session. Done on the first sound anyway.
@@ -184,7 +185,7 @@ final class Sounds {
             return voice
         }
         engine.attach(songVoice)
-        engine.connect(songVoice, to: engine.mainMixerNode, format: format)
+        engine.connect(songVoice, to: engine.mainMixerNode, format: songFormat)
         songVoice.volume = 0.55
     }
 
@@ -203,7 +204,7 @@ final class Sounds {
     func loadSong(_ samples: [Float]) {
         prepare()
         stopSong()
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(max(1, samples.count))),
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: songFormat, frameCapacity: AVAudioFrameCount(max(1, samples.count))),
               let channel = buffer.floatChannelData?[0] else { return }
         buffer.frameLength = AVAudioFrameCount(samples.count)
         samples.withUnsafeBufferPointer { source in
@@ -219,7 +220,7 @@ final class Sounds {
         let start = AVAudioFrameCount(Double(song.frameLength) * max(0, min(1, fraction)))
         let remaining = song.frameLength - min(start, song.frameLength)
         guard remaining > 0,
-              let part = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: remaining),
+              let part = AVAudioPCMBuffer(pcmFormat: songFormat, frameCapacity: remaining),
               let from = song.floatChannelData?[0], let to = part.floatChannelData?[0] else { return }
         part.frameLength = remaining
         to.update(from: from + Int(start), count: Int(remaining))

@@ -103,12 +103,14 @@ gain and averages; tested. `Rules/Records.swift` finds personal records from
 races, runs near a standard distance, and best efforts. `Screens/RunPage.swift`
 shows it all with an 8-bit map (`UI/RunArt.swift`: an MKMapSnapshotter image
 pixelated into a map palette, route drawn on top) and pixel charts.
-`UI/ReplaySong.swift` writes each replay a chiptune on the spot: pop punk on
-an NES-style chip (pulse power chords, triangle bass, pulse lead, noise
-drums), seeded by the run plus a replay counter so it changes every time;
-faster for short runs, a key change for long ones, a countdown, harmony and
-big ending for races. It plays only with sound on (the replay has a SOUND
-button), and a ding marks each mile or km flag.
+`UI/Chiptune.swift` is Skate's level-music synth and sequencer (plus section
+transposing), and `UI/ReplaySongs.swift` has the replay soundtrack written for
+it the same way: original pop punk on an NES, two songs each for short,
+medium and long runs and races. Each replay takes the next song for its kind
+and a new key each time round, so replays in a row differ. Long runs lift a
+key for the last chorus; races open with a fanfare and lift into the last
+chorus. It plays only with sound on (the replay has a SOUND button), and a
+ding marks each mile or km flag.
 `Screens/RunReplay.swift` is the replay: Apple's map big and clear (not
 pixelated, so street names stay readable) with the 8-bit route and dot drawn
 over it, a side-scroller window
