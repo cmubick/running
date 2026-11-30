@@ -12,8 +12,20 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "gallery") {
+            ArtGallery()
+        } else {
+            tabs
+        }
+        #else
+        tabs
+        #endif
+    }
+
+    private var tabs: some View {
         @Bindable var model = model
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             Group {
                 switch model.tab {
                 case .wear: WearScreen()
