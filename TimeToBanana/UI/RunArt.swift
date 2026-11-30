@@ -70,30 +70,33 @@ enum RunArt {
         PixelColor(0xA89C8C), PixelColor(0x8C8474), PixelColor(0xF8D878),   // buildings, highways
     ]
 
-    /// Apple's map of the route's area as a pixel picture, and what kind of place
-    /// each route point passes through. Worked out on the phone from the map's own
-    /// colors (green parks, blue water, gray buildings, white streets), so the
-    /// route itself is never sent anywhere new: Apple only sees the map area, as
-    /// for any map in the app. Nil offline.
-    static func mapSnapshot(_ projection: Projection, route: [RoutePoint]) async -> (canvas: PixelCanvas, terrain: [Terrain])? {
-        let scale = 4
+    /// Apple's map of the route's area as a clear picture, `pointsPerPixel` points
+    /// for each projection pixel, and what kind of place each route point passes
+    /// through. Worked out on the phone from the map's own colors (green parks,
+    /// blue water, gray buildings, white streets), so the route itself is never
+    /// sent anywhere new: Apple only sees the map area, as for any map in the app.
+    /// Nil offline.
+    static func mapSnapshot(_ projection: Projection, route: [RoutePoint],
+                            pointsPerPixel: Int) async -> (image: UIImage, terrain: [Terrain])? {
         let options = MKMapSnapshotter.Options()
         options.region = projection.region
-        options.size = CGSize(width: projection.width * scale, height: projection.height * scale)
-        options.scale = 1
+        options.size = CGSize(width: projection.width * pointsPerPixel, height: projection.height * pointsPerPixel)
+        options.scale = 2
         options.pointOfInterestFilter = .excludingAll
         options.showsBuildings = true
         options.traitCollection = UITraitCollection(userInterfaceStyle: .light)
         guard let snapshot = try? await MKMapSnapshotter(options: options).start(),
-              let image = snapshot.image.cgImage,
-              let canvas = pixelate(image, width: projection.width, height: projection.height) else { return nil }
-        // Read the full-size map once to classify around each point.
+              let image = snapshot.image.cgImage else { return nil }
+        // Read the full-size map once to classify around each point. Radii were
+        // tuned at 4 image pixels per projection pixel; scale them to this image.
         let width = image.width, height = image.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         guard let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return (canvas, []) }
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return (snapshot.image, []) }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let k = Double(width) / Double(projection.width) / 4
+        func scaled(_ n: Int) -> Int { max(1, Int((Double(n) * k).rounded())) }
         let sx = Double(width) / Double(projection.width), sy = Double(height) / Double(projection.height)
         let terrain = route.map { point -> Terrain in
             let (px, py) = projection.precisePixel(point.latitude, point.longitude)
@@ -110,9 +113,10 @@ enum RunArt {
             }
             // Close by for what's beside the path, and a wider look so one dense block
             // doesn't turn a small town into a city.
-            return TerrainCounts.terrain(near: counts(radius: 14, step: 2), wide: counts(radius: 48, step: 4))
+            return TerrainCounts.terrain(near: counts(radius: scaled(14), step: scaled(2)),
+                                        wide: counts(radius: scaled(48), step: scaled(4)))
         }
-        return (canvas, Terrain.smoothed(terrain))
+        return (snapshot.image, Terrain.smoothed(terrain))
     }
 
     /// Apple's map of the route's area, as a pixel picture. Nil offline.

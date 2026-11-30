@@ -2,8 +2,8 @@
 //  RunReplay.swift
 //  TimeToBanana
 //
-//  The run played back. The 8-bit map fills the screen, with the route drawing
-//  itself behind a moving dot. In a window at the bottom left, a side-scroller:
+//  The run played back. Apple's map, clear, fills the screen, with the 8-bit
+//  route drawing itself over it behind a moving dot. In a window at the bottom left, a side-scroller:
 //  the runner, side on, chasing their dog to the right across ground shaped by
 //  the run's real elevation, past scenery for the kind of place it was (park,
 //  river, city, suburb, open fields) and a flag at every mile or kilometer. A
@@ -20,7 +20,8 @@ struct RunReplay: View {
     @State private var progress = 0.0
     @State private var playing = true
     @State private var lastTick: Date?
-    @State private var mapBackground: PixelCanvas?
+    /// Apple's map, clear, under the 8-bit route and runner.
+    @State private var mapImage: UIImage?
     /// What kind of place each route point passed through.
     @State private var terrain: [Terrain] = []
 
@@ -73,10 +74,18 @@ struct RunReplay: View {
                     // The map takes all the room there is.
                     GeometryReader { geometry in
                         ZStack(alignment: .bottomLeading) {
+                            if let mapImage {
+                                Image(uiImage: mapImage)
+                                    .resizable()
+                                    .frame(width: CGFloat(mapSize.width * Self.mapScale),
+                                           height: CGFloat(mapSize.height * Self.mapScale))
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            } else {
+                                Palette.panel.color
+                            }
                             if let projection {
                                 PixelImage(canvas: map(projection, at: t), scale: Self.mapScale, label: "Map of the run")
-                            } else {
-                                Color.clear
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             }
                             PixelImage(canvas: scene(at: t, elevation: elevation, terrain: terrainByDistance, frame: frame),
                                        scale: Self.sceneScale, label: "Your runner and buddy, replaying the run")
@@ -113,8 +122,9 @@ struct RunReplay: View {
         .background(Palette.night.color.ignoresSafeArea())
         .task(id: mapSize) {
             guard snapshotSize != mapSize, let projection, !details.route.isEmpty,
-                  let snapshot = await RunArt.mapSnapshot(projection, route: details.route) else { return }
-            mapBackground = snapshot.canvas
+                  let snapshot = await RunArt.mapSnapshot(projection, route: details.route,
+                                                          pointsPerPixel: Self.mapScale) else { return }
+            mapImage = snapshot.image
             terrain = snapshot.terrain
             snapshotSize = mapSize
         }
@@ -126,7 +136,7 @@ struct RunReplay: View {
                              height: max(40, Int(size.height) / Self.mapScale))
         if fitted != mapSize {
             mapSize = fitted
-            mapBackground = nil
+            mapImage = nil
         }
     }
 
@@ -165,12 +175,14 @@ struct RunReplay: View {
 
     private func map(_ projection: RunArt.Projection, at t: Double) -> PixelCanvas {
         let progress = details.durationSeconds > 0 ? t / details.durationSeconds : 0
-        var canvas = RunArt.map(details.route, projection: projection, background: mapBackground, upTo: progress)
+        // Only the 8-bit route and dot; the clear map shows through.
+        var canvas = RunArt.map(details.route, projection: projection,
+                                background: PixelCanvas(width: projection.width, height: projection.height), upTo: progress)
         // The rest of the route, faint, so you can see where it's going.
         let points = details.route.map { projection.pixel($0.latitude, $0.longitude) }
         let shown = Int(Double(points.count) * progress)
         for index in stride(from: shown, to: points.count, by: 3) {
-            canvas.set(points[index].0, points[index].1, Palette.white)
+            canvas.set(points[index].0, points[index].1, PixelColor(0x5C5C6C))
         }
         // The dot: where the runner is now, blinking.
         if let point = details.route.last(where: { $0.t <= t }) ?? details.route.first {

@@ -456,7 +456,8 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   anywhere inside a longer run, from the distance samples, like Strava.
 - **Replay** (redesigned with Chris, 2026-11-30): the 8-bit map fills the
   screen, the route drawing itself behind a moving dot, the rest of it faint
-  ahead. A side-scroller window at the bottom left shows the runner side on,
+  ahead. The map itself is Apple's, clear and readable;
+  the route, dot and markers over it are 8-bit. A side-scroller window at the bottom left shows the runner side on,
   running right just behind their dog, over ground shaped by the real
   elevation, past a flag at each mile or km to a checkered finish. The scenery
   follows where the run went: trees, benches and a fence in a park; a river and
