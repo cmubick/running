@@ -157,6 +157,16 @@ final class HealthImporter {
         }
     }
 
+    /// Fetches one run's details again now (when its saved file is missing or
+    /// unreadable). True if it worked.
+    func refetch(healthID id: String) async -> Bool {
+        guard Self.isAvailable, let uuid = UUID(uuidString: id), let workout = await workout(uuid),
+              let details = await details(for: workout) else { return false }
+        try? RunDetailsFile.save(details)
+        journal?.setBestEfforts(RunAnalysis.bestEfforts(details), forHealthID: id)
+        return true
+    }
+
     private func workout(_ uuid: UUID) async -> HKWorkout? {
         await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: .workoutType(), predicate: HKQuery.predicateForObject(with: uuid),

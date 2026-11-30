@@ -17,13 +17,16 @@ struct RunPage: View {
     @Environment(\.dismiss) private var dismiss
     @State private var mapBackground: PixelCanvas?
     @State private var replaying = false
+    /// Bumped after fetching details again, to redraw.
+    @State private var reloads = 0
+    @State private var fetching = false
 
     private static let mapWidth = 110
     private static let mapHeight = 80
 
     var body: some View {
         let entry = journal.entry(entryID)
-        let details = entry?.healthID.flatMap { RunDetailsFile.load($0) }
+        let details = reloads >= 0 ? entry?.healthID.flatMap { RunDetailsFile.load($0) } : nil
         VStack(spacing: 0) {
             HStack {
                 Button {
@@ -60,12 +63,20 @@ struct RunPage: View {
                     .padding(.bottom, 32)
                 }
             } else {
-                PixelText("NO DETAILS FROM APPLE HEALTH FOR THIS RUN.", scale: 2, color: Palette.lightGrey)
+                PixelText(fetching ? "GETTING THE DETAILS FROM APPLE HEALTH..." : "NO DETAILS FROM APPLE HEALTH FOR THIS RUN.",
+                          scale: 2, color: Palette.lightGrey)
                     .padding(16)
                 Spacer()
             }
         }
         .background(Palette.night.color.ignoresSafeArea())
+        .task {
+            // No readable details: ask Health for them again.
+            guard details == nil, let id = entry?.healthID else { return }
+            fetching = true
+            if await HealthImporter.shared.refetch(healthID: id) { reloads += 1 }
+            fetching = false
+        }
         .task(id: details?.healthID) {
             guard let details, !details.route.isEmpty,
                   let projection = RunArt.Projection(details.route, width: Self.mapWidth, height: Self.mapHeight) else { return }

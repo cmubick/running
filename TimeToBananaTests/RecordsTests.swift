@@ -162,6 +162,15 @@ struct RunAnalysisTests {
         #expect(RunAnalysis.normalized(series, toTotal: nil) == series)
     }
 
+    /// Files saved before segments and the workout total were added must still load
+    /// (they didn't, and every run said "no details").
+    @Test func olderDetailFilesStillLoad() throws {
+        let json = #"{"healthID":"h","start":"2026-11-29T15:00:00Z","durationSeconds":1500,"source":"Watch","distance":[{"t":0,"v":0},{"t":1500,"v":5000}],"route":[],"heartRate":[],"cadence":[],"power":[],"speed":[],"strideLength":[],"verticalOscillation":[],"groundContactTime":[],"metadata":{}}"#
+        let details = try JournalFile.decoder.decode(RunDetails.self, from: Data(json.utf8))
+        #expect(details.totalMeters == 5000)
+        #expect(details.segments.isEmpty && details.formatVersion == nil)
+    }
+
     @Test func elevationGainIgnoresWiggles() {
         let points = [100.0, 101, 100, 105, 104, 110, 108].enumerated().map {
             RoutePoint(t: Double($0.offset), latitude: 0, longitude: 0, altitude: $0.element)

@@ -64,6 +64,38 @@ nonisolated struct RunDetails: Codable, Equatable, Sendable {
     static let currentFormat = 2
 
     var totalMeters: Double { workoutMeters ?? distance.last?.v ?? 0 }
+
+    init(healthID: String, start: Date, durationSeconds: Double, source: String, distance: [TimedValue] = []) {
+        self.healthID = healthID
+        self.start = start
+        self.durationSeconds = durationSeconds
+        self.source = source
+        self.distance = distance
+    }
+
+    // Decoding by hand so files saved by older versions, missing newer fields,
+    // still load. Every field added later must be read with decodeIfPresent.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        healthID = try c.decode(String.self, forKey: .healthID)
+        start = try c.decode(Date.self, forKey: .start)
+        durationSeconds = try c.decode(Double.self, forKey: .durationSeconds)
+        source = (try? c.decodeIfPresent(String.self, forKey: .source)) ?? ""
+        distance = (try? c.decodeIfPresent([TimedValue].self, forKey: .distance)) ?? []
+        route = (try? c.decodeIfPresent([RoutePoint].self, forKey: .route)) ?? []
+        heartRate = (try? c.decodeIfPresent([TimedValue].self, forKey: .heartRate)) ?? []
+        cadence = (try? c.decodeIfPresent([TimedValue].self, forKey: .cadence)) ?? []
+        power = (try? c.decodeIfPresent([TimedValue].self, forKey: .power)) ?? []
+        speed = (try? c.decodeIfPresent([TimedValue].self, forKey: .speed)) ?? []
+        strideLength = (try? c.decodeIfPresent([TimedValue].self, forKey: .strideLength)) ?? []
+        verticalOscillation = (try? c.decodeIfPresent([TimedValue].self, forKey: .verticalOscillation)) ?? []
+        groundContactTime = (try? c.decodeIfPresent([TimedValue].self, forKey: .groundContactTime)) ?? []
+        activeEnergyKilocalories = try? c.decodeIfPresent(Double.self, forKey: .activeEnergyKilocalories)
+        metadata = (try? c.decodeIfPresent([String: String].self, forKey: .metadata)) ?? [:]
+        workoutMeters = try? c.decodeIfPresent(Double.self, forKey: .workoutMeters)
+        segments = (try? c.decodeIfPresent([RunSegment].self, forKey: .segments)) ?? []
+        formatVersion = try? c.decodeIfPresent(Int.self, forKey: .formatVersion)
+    }
 }
 
 /// A segment or lap marked on the watch: seconds from the start.
