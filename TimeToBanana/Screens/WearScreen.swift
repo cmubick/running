@@ -42,7 +42,8 @@ struct WearScreen: View {
                     default:
                         if let weather = wear.weather, let advice {
                             WeatherLine(weather: weather, settings: app.settings, attribution: wear.attribution,
-                                        fetchedAt: wear.fetchedAt, failed: wear.refreshFailed)
+                                        fetchedAt: wear.fetchedAt, failed: wear.refreshFailed,
+                                        when: Format.when(wear.date))
                             runTypeRow
                             OutfitList(advice: advice, feelsLike: weather.feelsLike)
                         }
@@ -140,6 +141,7 @@ struct WearScene: View {
                     PixelImage(canvas: scene(width: width, frame: frame), scale: Self.scale, label: description)
                     if let weather {
                         VStack(alignment: .trailing, spacing: 4) {
+                            PixelText("FEELS LIKE", scale: 1)
                             PixelText(Format.temperature(weather.feelsLike, settings.temperatureUnit), scale: 3)
                             PixelImage(canvas: MiscArt.thermometer(level: (weather.feelsLike + 10) / 110), scale: 2)
                         }
@@ -209,10 +211,14 @@ struct WeatherLine: View {
     let attribution: WeatherAttributionInfo?
     let fetchedAt: Date?
     let failed: Bool
+    /// When the weather is for: "NOW" or "SUN 7 AM".
+    let when: String
 
     var body: some View {
         PixelPanel {
             VStack(alignment: .leading, spacing: 8) {
+                // What the numbers are for: the weather at the picked hour, not the day's range.
+                PixelText("\(weather.condition.name) · \(when)", scale: 2, color: Palette.banana)
                 // One line if it fits, otherwise two.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
@@ -224,7 +230,6 @@ struct WeatherLine: View {
                         HStack(spacing: 10) { windAndRain }
                     }
                 }
-                PixelText(weather.condition.name, scale: 2, color: Palette.lightGrey)
                 if weather.kind != .hourly {
                     PixelText(weather.kind == .typical ? "TYPICAL WEATHER FOR THIS DATE" : "LONG-RANGE FORECAST: COULD CHANGE A LOT",
                               scale: 1, color: Palette.banana)
@@ -240,7 +245,7 @@ struct WeatherLine: View {
     }
 
     @ViewBuilder private var temperatures: some View {
-        item(MiscArt.temperature, Format.temperature(weather.temperature, settings.temperatureUnit), "Temperature")
+        item(MiscArt.temperature, Format.temperature(weather.temperature, settings.temperatureUnit), "Temp")
         item(MiscArt.feelsLike, Format.temperature(weather.feelsLike, settings.temperatureUnit), "Feels like")
     }
 
@@ -252,10 +257,14 @@ struct WeatherLine: View {
         }
     }
 
+    /// A value with its name over it: "FEELS LIKE / 39°".
     private func item(_ icon: [String], _ value: String, _ label: String) -> some View {
-        HStack(spacing: 3) {
-            PixelImage(canvas: MiscArt.icon(icon), scale: 2)
-            PixelText(value, scale: 2)
+        VStack(alignment: .leading, spacing: 2) {
+            PixelText(label.uppercased(), scale: 1, color: Palette.lightGrey)
+            HStack(spacing: 3) {
+                PixelImage(canvas: MiscArt.icon(icon), scale: 2)
+                PixelText(value, scale: 2)
+            }
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
