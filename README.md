@@ -73,11 +73,12 @@ and the last one is saved so the tab opens offline.
 
 ### Pace Calculator
 
-`Rules/PaceMath.swift`: one input in ten kinds, every conversion, and race
-estimates, even pace by default or Riegel's formula (`T2 = T1 x (D2/D1)^k`)
-for race-time inputs with "longer is slower" on. k comes from experience
-(1.08 / 1.06 / 1.05) unless the runner moves the slider. Tested against the
-requirements' 22:00 5K example.
+`Rules/PaceMath.swift`: one input in ten kinds, every conversion at the same
+pace, and race estimates that slow down with distance: Riegel's formula
+(`T2 = T1 x (D2/D1)^k`) from a race-time input, or from a 5K at the input's
+pace for a pace or speed. k comes from experience (1.08 / 1.06 / 1.05) unless
+the runner moves the slider on ME. Tested against the requirements' 22:00 5K
+example and Chris's pace chart (within 3% from an 8:00 mile).
 
 ### Run Journal
 

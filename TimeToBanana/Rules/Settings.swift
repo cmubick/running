@@ -64,6 +64,8 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
     var glovesFrom = 44.0
 
     // Pace (requirements 4.4).
+    /// No longer used: race estimates always slow down with distance (Chris,
+    /// 2026-11-30). Kept so saved settings still decode; never reuse the name.
     var dynamicPacing = false
     var experience: Experience = .regular
     /// Set once the user moves the fatigue slider; until then experience decides.

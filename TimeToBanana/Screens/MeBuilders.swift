@@ -263,7 +263,6 @@ struct PaceSettingsPanel: View {
         PixelPanel {
             VStack(alignment: .leading, spacing: 14) {
                 PixelText("RACE ESTIMATES", scale: 2, color: Palette.banana)
-                PixelToggleRow(title: "LONGER IS SLOWER", isOn: $app.settings.dynamicPacing)
                 PixelChoiceRow(title: "EXPERIENCE", choices: Experience.allCases,
                                selection: Binding(get: { app.settings.experience },
                                                   set: { app.settings.experience = $0; app.settings.customFatigue = nil })) { $0.name }

@@ -297,23 +297,21 @@ same pace, any distance.
 
 ### 4.4 Estimates
 
-When the input is a **race time** (400 m, mile, 5K, 10K, half or marathon), show
-estimated finish times for the other race distances. When the input is a **pace
-or speed**, it is not treated as a race result (decided): every distance uses
-that pace, and the section shows the finish times at that pace. Dynamic pacing
-applies only to race-time inputs.
+The conversions above already show every finish time at the same pace, so the
+estimates are **real predictions: longer races are slower** (decided
+2026-11-30, replacing the earlier even-pace default). There is no toggle.
 
-- **Default: even pace.** As you asked, the default assumes you hold the input
-  pace at every distance. In this mode the estimates match the conversions, and
-  the section says "SAME PACE AT EVERY DISTANCE".
-- **Dynamic pacing** (a setting on ME, or a toggle right on the section): longer
-  races are slower. It uses **Riegel's formula**, the standard race predictor:
-  `T2 = T1 × (D2 / D1) ^ k`, with k = **1.06** by default. A 22:00 5K predicts
-  about 45:52 for 10K, 1:41:12 for the half and 3:31:00 for the marathon.
+- **From a race time** (400 m, mile, 5K, 10K, half or marathon): predict the
+  other race distances from it.
+- **From a pace or speed:** treat it as a 5K race pace ("IF YOU CAN RACE A 5K AT
+  THIS PACE") and predict the other distances from that 5K.
+- **Riegel's formula**, the standard race predictor: `T2 = T1 × (D2 / D1) ^ k`,
+  with k = **1.06** by default. A 22:00 5K predicts about 45:52 for 10K,
+  1:41:12 for the half and 3:31:00 for the marathon. Checked against Chris's
+  pace chart: from an 8:00 mile, k = 1.06 gives 26:37 / 55:30 / 2:02:19 /
+  4:14:28 against the chart's 27:00 / 55:50 / 2:05:00 / 4:15:00, all within 3%.
 - **Editable ratio:** the "fatigue factor" k is a slider on ME from 1.00 (even
-  pace, same as the default) to 1.15, labeled from "machine" to "I fade". This
-  covers both your cases: people who want straight math and people who want
-  realism.
+  pace) to 1.15, labeled from "machine" to "I fade".
 - **Personal settings that tune it** (a guess at what's reasonable in v1):
   - **Experience:** new, regular, or seasoned. Sets k to 1.08, 1.06 or 1.05
     unless the user moved the slider themselves.
@@ -552,7 +550,7 @@ domain.
 | 3 | iOS version | 17 and later |
 | 4 | Android weather | A token server for WeatherKit (section 3.3) |
 | 5 | Wear table and defaults | Good as written |
-| 6 | Pace or speed input | Not a race time: same pace for every distance, show the finish times (section 4.4) |
+| 6 | Pace or speed input | Same-pace finish times in the conversions; the estimates predict from it as a 5K race pace, slower for longer races (section 4.4, changed 2026-11-30) |
 | 7 | Fonts | A full pixel font for everything, with the system font as a fallback (section 6) |
 | 8 | Journal backup | On device only |
 | 9 | Avatar cast | Six default runners; a running buddy picked from 10 dogs, Angie by default (section 3.7) |

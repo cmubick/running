@@ -64,7 +64,7 @@ struct RiegelTests {
     /// The requirements' example: a 22:00 5K with k = 1.06.
     @Test func the22Minute5K() {
         let speed = 5000 / 1320.0
-        let rows = PaceMath.estimates(input: .fiveK, speed: speed, dynamic: true, k: 1.06, unit: .miles)
+        let rows = PaceMath.estimates(input: .fiveK, speed: speed, k: 1.06, unit: .miles)
         func time(_ kind: PaceInput) -> String { PaceMath.text(rows.first { $0.kind == kind }!) }
         #expect(time(.tenK) == "45:52")
         #expect(time(.half) == "1:41:12")
@@ -75,19 +75,33 @@ struct RiegelTests {
         #expect(!rows.contains { $0.kind == .fiveK })
     }
 
-    @Test func evenPaceByDefault() {
+    @Test func kOfOneHoldsTheSamePace() {
         let speed = 5000 / 1320.0
-        let rows = PaceMath.estimates(input: .fiveK, speed: speed, dynamic: false, k: 1.06, unit: .miles)
+        let rows = PaceMath.estimates(input: .fiveK, speed: speed, k: 1.0, unit: .miles)
         #expect(PaceMath.text(rows.first { $0.kind == .tenK }!) == "44:00")
     }
 
-    @Test func pacesAreNeverRaceResults() {
-        // A pace input holds that pace everywhere, even with dynamic pacing on.
+    @Test func aPaceIsTreatedAsA5KRace() {
+        // 8:00 a mile as a 5K pace: the 5K is the anchor, so it isn't listed, and longer races are slower.
         let speed = Units.metersPerMile / 480
-        let rows = PaceMath.estimates(input: .pacePerMile, speed: speed, dynamic: true, k: 1.06, unit: .miles)
+        let rows = PaceMath.estimates(input: .pacePerMile, speed: speed, k: 1.06, unit: .miles)
+        #expect(!rows.contains { $0.kind == .fiveK })
         let marathon = rows.first { $0.kind == .marathon }!
-        #expect(PaceMath.time(marathon.pace!) == "8:00")
-        #expect(rows.count == PaceInput.races.count)
+        #expect(marathon.pace! > 480)
+        let mile = rows.first { $0.kind == .mile }!
+        #expect(mile.pace! < 480)
+    }
+
+    /// Chris's pace chart: from an 8:00 mile, about 27:00 for 5K, 55:50 for 10K,
+    /// 2:05:00 for the half and 4:15:00 for the marathon. The default k lands within 3%.
+    @Test func matchesThePaceChart() {
+        let speed = Units.metersPerMile / 480
+        let rows = PaceMath.estimates(input: .mile, speed: speed, k: 1.06, unit: .miles)
+        let chart: [PaceInput: Double] = [.fiveK: 27 * 60, .tenK: 55 * 60 + 50, .half: 125 * 60, .marathon: 255 * 60]
+        for (race, expected) in chart {
+            let predicted = rows.first { $0.kind == race }!.value
+            #expect(abs(predicted - expected) / expected < 0.03, "\(race): \(PaceMath.time(predicted))")
+        }
     }
 
     @Test func kOfOneIsEvenPace() {
