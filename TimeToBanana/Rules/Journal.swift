@@ -348,6 +348,13 @@ extension Journal {
             && calendar.isDate($0.date, inSameDayAs: entry.date) }
     }
 
+    /// Every race a run could be linked to (not already linked to a Health run),
+    /// closest in date first, so the race you mean is usually at the top.
+    nonisolated func linkableRaces(for entry: JournalEntry) -> [JournalEntry] {
+        entries.filter { $0.race != nil && $0.id != entry.id && $0.healthID == nil }
+            .sorted { abs($0.date.timeIntervalSince(entry.date)) < abs($1.date.timeIntervalSince(entry.date)) }
+    }
+
     /// Joins a run to a race already in the journal: the race takes the run's Health
     /// link, distance and time (as the finish time, unless one is already there) and
     /// its notes, and the separate run goes away.
@@ -357,6 +364,8 @@ extension Journal {
               entries[raceIndex].race != nil else { return }
         let run = entries[runIndex]
         var race = entries[raceIndex]
+        // The run is when it really happened (a race's date may have been a guess).
+        race.date = run.date
         race.healthID = run.healthID
         race.healthSource = run.healthSource
         race.distanceMeters = run.distanceMeters

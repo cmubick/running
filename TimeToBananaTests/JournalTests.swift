@@ -196,6 +196,21 @@ struct RunToRaceTests {
         #expect(journal.entries[0].race != nil)
     }
 
+    @Test func anyUnlinkedRaceCanBeLinkedClosestFirst() {
+        var journal = Journal()
+        let run = JournalEntry(date: day, distanceMeters: 5000, durationSeconds: 1500, healthID: "h1")
+        let far = JournalEntry(date: day.addingTimeInterval(-30 * 86400), race: RaceInfo(name: "Spring 10K", distance: .tenK))
+        let near = JournalEntry(date: day.addingTimeInterval(-86400), race: RaceInfo(name: "Turkey Trot", distance: .fiveK))
+        var linked = JournalEntry(date: day, race: RaceInfo(name: "Linked", distance: .fiveK))
+        linked.healthID = "other"
+        for entry in [run, far, near, linked] { journal.save(entry) }
+        #expect(journal.linkableRaces(for: run).map(\.displayTitle) == ["Turkey Trot", "Spring 10K"])
+        journal.attach(run: run.id, toRace: near.id)
+        #expect(journal.entries.count == 3)
+        #expect(journal.entries.first { $0.id == near.id }?.healthID == "h1")
+        #expect(journal.entries.first { $0.id == near.id }?.date == day)
+    }
+
     @Test func aRunCanFillInARaceAlreadyInTheJournal() {
         var journal = Journal()
         let race = JournalEntry(date: day, notes: "Goal: sub 25", race: RaceInfo(name: "Turkey Trot", distance: .fiveK,

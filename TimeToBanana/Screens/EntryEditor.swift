@@ -119,37 +119,58 @@ struct EntryEditor: View {
         }
     }
 
-    /// Turning a run into a race: a new one, or a race already in the journal that day.
+    /// Turning a run into a race: link it to a race already in the journal (that
+    /// day's races as buttons, any other from a list), or make it a new race.
     @ViewBuilder private var raceButtons: some View {
         let sameDay = journal.journal.races(sameDayAs: entry)
+        let others = journal.journal.linkableRaces(for: entry).filter { race in !sameDay.contains { $0.id == race.id } }
         VStack(alignment: .leading, spacing: 8) {
             FieldLabel("WAS THIS A RACE?")
             ForEach(sameDay) { race in
                 Button {
-                    app.feedback(.raceAdded)
-                    journal.save(entry)
-                    journal.attach(run: entry.id, toRace: race.id)
-                    dismiss()
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(600))
-                        sheet = .celebrate(race.id)
-                    }
+                    link(to: race)
                 } label: {
                     PixelText("IT WAS \(race.displayTitle.uppercased())", scale: 2)
                 }
                 .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
                 .accessibilityHint("Uses this run as the results for that race")
             }
+            if !others.isEmpty {
+                Menu {
+                    ForEach(others) { race in
+                        Button("\(race.displayTitle) · \(Format.dayMonth(race.date))") { link(to: race) }
+                    }
+                } label: {
+                    PixelText(sameDay.isEmpty ? "LINK TO A RACE IN MY JOURNAL" : "A DIFFERENT RACE IN MY JOURNAL", scale: 2)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Palette.blue.color)
+                        .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
+                }
+                .accessibilityHint("Pick a race you already added, to use this run as its results")
+            }
             Button {
                 app.feedback(.raceAdded)
                 entry.makeRace()
                 if case .custom(let meters) = entry.race?.distance { customDistance = meters }
             } label: {
-                PixelText(sameDay.isEmpty ? "YES, MAKE IT A RACE" : "A DIFFERENT RACE", scale: 2)
+                PixelText("NO, MAKE IT A NEW RACE", scale: 2)
             }
             .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
         }
         .padding(.top, 6)
+    }
+
+    /// Uses this run as the results for a race already in the journal.
+    private func link(to race: JournalEntry) {
+        app.feedback(.raceAdded)
+        journal.save(entry)
+        journal.attach(run: entry.id, toRace: race.id)
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            sheet = .celebrate(race.id)
+        }
     }
 
     @ViewBuilder private var weatherButton: some View {

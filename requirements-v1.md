@@ -421,7 +421,10 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
 - **Was it a race?** (Chris, 2026-11-30) Any run, imported or not, has a WAS
   THIS A RACE? choice. If a race is already in the journal that day, IT WAS
   TURKEY TROT fills in its results from the run (finish time, Health link,
-  notes) and the separate run goes away. Otherwise YES, MAKE IT A RACE turns
+  notes) and the separate run goes away. LINK TO A RACE IN MY JOURNAL lists
+  every other race not yet linked, closest date first, for a race added on a
+  different day; linking moves the race to the run's date. Otherwise NO, MAKE
+  IT A NEW RACE turns
   the run into a finished race: its distance becomes the race distance
   (snapped to 5K, 10K, half or marathon when within 5%) and its time the
   finish time. An imported race can go back with NOT A RACE, JUST A RUN.
