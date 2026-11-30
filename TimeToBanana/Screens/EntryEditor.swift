@@ -114,8 +114,42 @@ struct EntryEditor: View {
                 FeelingPicker(feeling: $entry.feeling)
                 weatherButton
                 PixelTextField(label: "NOTES", text: $entry.notes, axis: .vertical)
+                raceButtons
             }
         }
+    }
+
+    /// Turning a run into a race: a new one, or a race already in the journal that day.
+    @ViewBuilder private var raceButtons: some View {
+        let sameDay = journal.journal.races(sameDayAs: entry)
+        VStack(alignment: .leading, spacing: 8) {
+            FieldLabel("WAS THIS A RACE?")
+            ForEach(sameDay) { race in
+                Button {
+                    app.feedback(.raceAdded)
+                    journal.save(entry)
+                    journal.attach(run: entry.id, toRace: race.id)
+                    dismiss()
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(600))
+                        sheet = .celebrate(race.id)
+                    }
+                } label: {
+                    PixelText("IT WAS \(race.displayTitle.uppercased())", scale: 2)
+                }
+                .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
+                .accessibilityHint("Uses this run as the results for that race")
+            }
+            Button {
+                app.feedback(.raceAdded)
+                entry.makeRace()
+                if case .custom(let meters) = entry.race?.distance { customDistance = meters }
+            } label: {
+                PixelText(sameDay.isEmpty ? "YES, MAKE IT A RACE" : "A DIFFERENT RACE", scale: 2)
+            }
+            .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
+        }
+        .padding(.top, 6)
     }
 
     @ViewBuilder private var weatherButton: some View {
@@ -192,6 +226,15 @@ struct EntryEditor: View {
                 }
                 if !showsResults || resultsFirst {
                     PixelTextField(label: "NOTES", text: $entry.notes, axis: .vertical)
+                }
+                if entry.healthID != nil {
+                    Button {
+                        app.feedback()
+                        entry.makeRun()
+                    } label: {
+                        PixelText("NOT A RACE, JUST A RUN", scale: 1)
+                    }
+                    .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
                 }
             }
         }

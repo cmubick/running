@@ -303,3 +303,70 @@ extension JournalEntry {
         return abs(mine - theirs) / theirs <= 0.1
     }
 }
+
+// MARK: - Turning a run into a race
+
+extension RaceDistance {
+    /// The standard race a measured distance was, if it's within 5% (GPS reads a
+    /// little long or short), or a custom distance.
+    nonisolated static func closest(to meters: Double) -> RaceDistance {
+        for distance in standard where abs(meters - distance.meters) / distance.meters <= 0.05 {
+            return distance
+        }
+        return .custom(meters: meters)
+    }
+}
+
+extension JournalEntry {
+    /// Marks a run (say, one from Apple Health) as a race that's already been run:
+    /// the distance becomes the race distance and the time its finish time. The
+    /// title, notes, feeling and Health link stay.
+    nonisolated mutating func makeRace() {
+        guard race == nil else { return }
+        let distance = distanceMeters.map(RaceDistance.closest(to:)) ?? .fiveK
+        var info = RaceInfo(name: title, distance: distance)
+        if let durationSeconds { info.result = RaceResult(finishSeconds: durationSeconds) }
+        race = info
+        title = ""
+    }
+
+    /// Back to a plain run.
+    nonisolated mutating func makeRun() {
+        guard let race else { return }
+        if title.isEmpty { title = race.name }
+        if distanceMeters == nil { distanceMeters = race.distance.meters }
+        if durationSeconds == nil { durationSeconds = race.result?.finishSeconds }
+        self.race = nil
+    }
+}
+
+extension Journal {
+    /// Races on the same day as a run, for "this was my race": a run from Health can
+    /// fill in the results of a race already in the journal.
+    nonisolated func races(sameDayAs entry: JournalEntry, calendar: Calendar = .current) -> [JournalEntry] {
+        entries.filter { $0.race != nil && $0.id != entry.id && $0.healthID == nil
+            && calendar.isDate($0.date, inSameDayAs: entry.date) }
+    }
+
+    /// Joins a run to a race already in the journal: the race takes the run's Health
+    /// link, distance and time (as the finish time, unless one is already there) and
+    /// its notes, and the separate run goes away.
+    nonisolated mutating func attach(run runID: UUID, toRace raceID: UUID) {
+        guard let runIndex = entries.firstIndex(where: { $0.id == runID }),
+              let raceIndex = entries.firstIndex(where: { $0.id == raceID }),
+              entries[raceIndex].race != nil else { return }
+        let run = entries[runIndex]
+        var race = entries[raceIndex]
+        race.healthID = run.healthID
+        race.healthSource = run.healthSource
+        race.distanceMeters = run.distanceMeters
+        race.durationSeconds = run.durationSeconds
+        if race.race?.result == nil { race.race?.result = RaceResult() }
+        if race.race?.result?.finishSeconds == nil { race.race?.result?.finishSeconds = run.durationSeconds }
+        if race.feeling == nil { race.feeling = run.feeling }
+        let notes = [race.notes, run.notes].filter { !$0.isEmpty }
+        race.notes = notes.joined(separator: "\n\n")
+        entries[raceIndex] = race
+        entries.remove(at: runIndex)
+    }
+}

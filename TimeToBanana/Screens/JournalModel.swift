@@ -55,6 +55,12 @@ final class JournalModel {
         write()
     }
 
+    /// Joins a run to a race already in the journal (see Journal.attach) and saves.
+    func attach(run runID: UUID, toRace raceID: UUID) {
+        journal.attach(run: runID, toRace: raceID)
+        write()
+    }
+
     /// Merges runs from Apple Health and saves. Returns how many were new.
     func importRuns(_ runs: [HealthRun]) -> Int {
         guard !runs.isEmpty else { return 0 }

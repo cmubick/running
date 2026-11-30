@@ -418,6 +418,13 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   linked instead of duplicated. Races are never linked to imported runs.
 - **Shows** a small heart and "FROM GARMIN CONNECT" (the recording app) on the
   entry.
+- **Was it a race?** (Chris, 2026-11-30) Any run, imported or not, has a WAS
+  THIS A RACE? choice. If a race is already in the journal that day, IT WAS
+  TURKEY TROT fills in its results from the run (finish time, Health link,
+  notes) and the separate run goes away. Otherwise YES, MAKE IT A RACE turns
+  the run into a finished race: its distance becomes the race distance
+  (snapped to 5K, 10K, half or marathon when within 5%) and its time the
+  finish time. An imported race can go back with NOT A RACE, JUST A RUN.
 - **Privacy:** Health data stays on the phone; nothing is collected.
 - **Android:** Health Connect later, the same way.
 

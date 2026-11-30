@@ -164,3 +164,57 @@ struct HealthMergeTests {
         #expect(journal.entries.first?.healthID == nil)
     }
 }
+
+struct RunToRaceTests {
+    private let day = Date(timeIntervalSince1970: 1_796_000_000)
+
+    @Test func snapsToTheRaceDistance() {
+        #expect(RaceDistance.closest(to: 5120) == .fiveK)
+        #expect(RaceDistance.closest(to: Units.metersPerMile * 26.4) == .marathon)
+        #expect(RaceDistance.closest(to: 8000) == .custom(meters: 8000))
+    }
+
+    @Test func aRunBecomesARaceWithItsTimeAsTheResult() {
+        var entry = JournalEntry(date: day, title: "Turkey Trot", distanceMeters: 5080, durationSeconds: 1500,
+                                 feeling: 4, notes: "Bananas at the line!", healthID: "h1")
+        entry.makeRace()
+        #expect(entry.race?.name == "Turkey Trot")
+        #expect(entry.race?.distance == .fiveK)
+        #expect(entry.race?.result?.finishSeconds == 1500)
+        #expect(entry.notes == "Bananas at the line!" && entry.healthID == "h1" && entry.feeling == 4)
+        #expect(Journal.status(of: entry, now: day) == .done)
+        entry.makeRun()
+        #expect(entry.race == nil && entry.title == "Turkey Trot")
+    }
+
+    @Test func aMadeRaceStillSyncsWithoutDuplicating() {
+        var journal = Journal()
+        journal.merge([HealthRun(id: "h1", start: day, durationSeconds: 1500, meters: 5050, source: "Garmin Connect")])
+        journal.entries[0].makeRace()
+        journal.merge([HealthRun(id: "h1", start: day, durationSeconds: 1500, meters: 5050, source: "Garmin Connect")])
+        #expect(journal.entries.count == 1)
+        #expect(journal.entries[0].race != nil)
+    }
+
+    @Test func aRunCanFillInARaceAlreadyInTheJournal() {
+        var journal = Journal()
+        let race = JournalEntry(date: day, notes: "Goal: sub 25", race: RaceInfo(name: "Turkey Trot", distance: .fiveK,
+                                                                                 goalSeconds: 1500))
+        var run = JournalEntry(date: day.addingTimeInterval(1800), distanceMeters: 5050, durationSeconds: 1460,
+                               notes: "Felt great", healthID: "h1")
+        run.healthSource = "Garmin Connect"
+        journal.save(race)
+        journal.save(run)
+        #expect(journal.races(sameDayAs: run).map(\.id) == [race.id])
+        journal.attach(run: run.id, toRace: race.id)
+        #expect(journal.entries.count == 1)
+        let merged = journal.entries[0]
+        #expect(merged.race?.result?.finishSeconds == 1460)
+        #expect(merged.healthID == "h1")
+        #expect(merged.notes == "Goal: sub 25\n\nFelt great")
+        #expect(Journal.beatGoal(merged.race!))
+        // The next sync finds the race by its Health ID, so no duplicate run.
+        journal.merge([HealthRun(id: "h1", start: run.date, durationSeconds: 1460, meters: 5050, source: "Garmin Connect")])
+        #expect(journal.entries.count == 1)
+    }
+}
