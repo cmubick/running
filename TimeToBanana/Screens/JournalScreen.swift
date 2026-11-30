@@ -46,6 +46,9 @@ struct JournalScreen: View {
                     if HealthImporter.isAvailable && (!app.settings.healthImport || journal.journal.entries.isEmpty) {
                         HealthPanel(compact: true)
                     }
+                    if !journal.records.isEmpty {
+                        RecordsPanel(sheet: $sheet)
+                    }
                     let pinned = journal.journal.pinned()
                     let shown = showAllPinned ? pinned : Array(pinned.prefix(Journal.pinnedShown))
                     ForEach(shown) { entry in
@@ -159,6 +162,7 @@ struct JournalScreen: View {
 struct EntryRow: View {
     let entry: JournalEntry
     @Environment(AppModel.self) private var app
+    @Environment(JournalModel.self) private var journal
 
     var body: some View {
         let unit = app.settings.distanceUnit
@@ -184,6 +188,14 @@ struct EntryRow: View {
                 }
                 Spacer(minLength: 4)
                 VStack(spacing: 4) {
+                    if let record = journal.record(for: entry) {
+                        VStack(spacing: 2) {
+                            PixelImage(canvas: MiscArt.medalCanvas(), scale: 2)
+                            PixelText("\(record.distance.name) PR", scale: 1, color: Palette.banana)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(record.distance.name.capitalized) personal record")
+                    }
                     if let race = entry.race, Journal.beatGoal(race) {
                         PixelImage(canvas: MiscArt.trophyCanvas(), scale: 2, label: "Beat the goal")
                     }
@@ -305,12 +317,25 @@ struct RaceCard: View {
 struct RaceDoneSheet: View {
     let entry: JournalEntry
     @Environment(\.dismiss) private var dismiss
+    @Environment(JournalModel.self) private var journal
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let beat = entry.race.map(Journal.beatGoal) ?? false
+        let record = journal.record(for: entry)
         VStack(spacing: 16) {
-            SheetHeader(title: beat ? "GOAL BEATEN!" : "NICE RACE!") { dismiss() }
-            if beat {
+            SheetHeader(title: record != nil ? "NEW PR!" : (beat ? "GOAL BEATEN!" : "NICE RACE!")) { dismiss() }
+            if let record {
+                // The medal bobs up and down, 8-bit style.
+                TimelineView(.periodic(from: .now, by: 0.3)) { timeline in
+                    let bob = reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate / 0.3) % 2
+                    PixelImage(canvas: MiscArt.medalCanvas(), scale: 8, label: "Personal record medal")
+                        .offset(y: CGFloat(bob * -8))
+                }
+                .frame(height: 13 * 8 + 8)
+                PixelText("\(record.distance.name) IN \(PaceMath.time(record.seconds))", scale: 3, color: Palette.banana)
+                if beat { PixelText("AND YOU BEAT YOUR GOAL!", scale: 2) }
+            } else if beat {
                 PixelImage(canvas: MiscArt.trophyCanvas(), scale: 8, label: "Trophy")
             } else {
                 PixelImage(canvas: LogoArt.canvas(), scale: 6, label: "Time to Banana logo")
@@ -328,9 +353,9 @@ struct RaceDoneSheet: View {
         .background(Palette.night.color.ignoresSafeArea())
         .presentationDetents([.large])
         .onAppear {
-            if beat {
+            if beat || record != nil {
                 Haptics.success()
-                Sounds.shared.play(.goalBeaten)
+                Sounds.shared.play(record != nil ? .raceDay : .goalBeaten)
             }
         }
     }

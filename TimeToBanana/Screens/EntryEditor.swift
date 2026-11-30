@@ -325,6 +325,7 @@ struct EntryEditor: View {
     private func save() async {
         var saved = entry
         let wasNew = isNew
+        let recordsBefore = journal.records
         let hadResult = journal.entry(entry.id)?.race?.result != nil
         if saved.isRace {
             let typed = placeText.trimmingCharacters(in: .whitespaces)
@@ -344,9 +345,11 @@ struct EntryEditor: View {
         journal.save(saved)
         Haptics.success()
         let gotResults = saved.race?.result != nil && !hadResult
+        let setRecord = Journal.newRecords(before: recordsBefore, after: journal.records)
+            .contains { $0.entryID == saved.id }
         Sounds.shared.play(wasNew && saved.isRace ? .raceAdded : .save)
         dismiss()
-        if gotResults {
+        if gotResults || setRecord {
             // Wait for this sheet to go before showing the celebration.
             try? await Task.sleep(for: .milliseconds(600))
             sheet = .celebrate(saved.id)

@@ -242,6 +242,29 @@ enum MiscArt {
         PixelSprite(heart, colors: ["r": PixelColor(0xF83858), "w": Palette.white]).canvas()
     }
 
+    // MARK: PR medal, 10 x 13
+
+    static let medal = [
+        "rr....bb..",
+        ".rr..bb...",
+        "..rrbb....",
+        "...rb.....",
+        "..oooooo..",
+        ".oyyyyyyo.",
+        "oyywyyyyyo",
+        "oywyyyyyyo",
+        "oyyyykyyyo",
+        "oyyyyyyddo",
+        ".oyyyyddo.",
+        "..oooooo..",
+        "..........",
+    ]
+
+    static func medalCanvas() -> PixelCanvas {
+        PixelSprite(medal, colors: ["o": Palette.black, "y": Palette.yellow, "w": Palette.white, "d": Palette.gold,
+                                    "k": Palette.gold, "r": Palette.red, "b": Palette.blue]).canvas()
+    }
+
     // MARK: Trophy, 12 x 12
 
     static let trophy = [
@@ -266,6 +289,6 @@ enum MiscArt {
 
     /// Every fixed template, for checking widths in tests.
     static var allTemplates: [[String]] {
-        [temperature, feelsLike, wind, rainDrop, dark, sunny, pin, clock, trophy, heart] + faceRows
+        [temperature, feelsLike, wind, rainDrop, dark, sunny, pin, clock, trophy, heart, medal] + faceRows
     }
 }

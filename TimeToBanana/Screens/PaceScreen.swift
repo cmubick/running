@@ -11,6 +11,7 @@ import SwiftUI
 
 struct PaceScreen: View {
     @Environment(AppModel.self) private var app
+    @Environment(JournalModel.self) private var journal
     @State private var kind: PaceInput = .pacePerMile
     @State private var text = ""
     @State private var loaded = false
@@ -103,6 +104,23 @@ struct PaceScreen: View {
                 }
                 .accessibilityLabel("Input type: \(kind.name.capitalized)")
 
+                if !journal.records.isEmpty {
+                    Menu {
+                        ForEach(journal.records, id: \.distance) { record in
+                            Button("\(record.distance.name.capitalized) PR · \(PaceMath.time(record.seconds))") {
+                                Haptics.tick()
+                                kind = record.distance.paceInput
+                                text = TimeDigitsField.digits(for: record.seconds)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            PixelImage(canvas: MiscArt.medalCanvas(), scale: 1)
+                            PixelText("START FROM MY PR", scale: 1, color: Palette.banana)
+                        }
+                    }
+                    .accessibilityLabel("Start from one of my personal records")
+                }
                 ZStack(alignment: .leading) {
                     // What's shown: the digits with their colons, in big pixels.
                     HStack {

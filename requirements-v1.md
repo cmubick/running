@@ -384,6 +384,19 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
 - If there are more than three upcoming races, show three and a "+2 MORE" line
   (a guess).
 
+### 5.3.1 Personal records (Chris, 2026-11-30)
+
+- The best **mile, 5K, 10K, half and marathon**, in a PERSONAL RECORDS panel at
+  the top of the journal. Tap one to open the run or race that set it. A record
+  from the last week says NEW!
+- **What counts:** finished race results at their distance, and runs within 2%
+  of a standard distance, scaled to the exact distance (a GPS "5K" is rarely
+  exactly 5,000 m). DNF, DNS and impossible times never count.
+- The entry holding a record shows a pixel medal and "5K PR".
+- **A new PR** gets its own celebration after saving: NEW PR!, a bobbing pixel
+  medal, the time, and the race-day fanfare.
+- **Pace calculator:** START FROM MY PR fills the input with any record.
+
 ### 5.4 Saving
 
 - Everything is saved on the device as a JSON file in the app's support folder

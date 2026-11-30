@@ -40,6 +40,8 @@ final class JournalModel {
                                   durationSeconds: 2310, feeling: 3, notes: "Legs felt fresh."))
         journal.save(JournalEntry(date: day(-3), title: "Hills", distanceMeters: Units.metersPerMile * 6,
                                   durationSeconds: 3420, feeling: 1))
+        journal.save(JournalEntry(date: day(-5), title: "Parkrun", distanceMeters: 5040, durationSeconds: 1418,
+                                  feeling: 4))
         var result = RaceResult(finishSeconds: 2680, overallPlace: 48, genderPlace: 30, ageGroupPlace: 5,
                                 bananaSeconds: 95)
         result.outcome = .finished
@@ -49,6 +51,14 @@ final class JournalModel {
         return journal
     }
     #endif
+
+    /// The best mile, 5K, 10K, half and marathon.
+    var records: [PersonalRecord] { journal.personalRecords() }
+
+    /// The distance an entry holds the record for, if it does.
+    func record(for entry: JournalEntry) -> PersonalRecord? {
+        records.first { $0.entryID == entry.id }
+    }
 
     func save(_ entry: JournalEntry) {
         journal.save(entry)
