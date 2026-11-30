@@ -32,6 +32,10 @@ struct MeScreen: View {
 
             ScrollView {
                 VStack(spacing: 16) {
+                    RunnerBuilder()
+                    BuddyPicker()
+                    WearSettingsPanel()
+                    PaceSettingsPanel()
                     PixelPanel {
                         VStack(alignment: .leading, spacing: 12) {
                             PixelText("UNITS", scale: 2, color: Palette.banana)
