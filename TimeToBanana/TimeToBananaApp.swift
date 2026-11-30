@@ -11,6 +11,8 @@ import SwiftUI
 @main
 struct TimeToBananaApp: App {
     @State private var model = AppModel()
+    @State private var wear = WearModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         Store.shared.start()
@@ -20,7 +22,15 @@ struct TimeToBananaApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(wear)
                 .preferredColorScheme(.dark)
+                .onChange(of: scenePhase) { _, phase in
+                    switch phase {
+                    case .background: wear.wentToBackground()
+                    case .active: Task { await wear.cameBack() }
+                    default: break
+                    }
+                }
         }
     }
 }

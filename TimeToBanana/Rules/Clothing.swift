@@ -121,3 +121,22 @@ nonisolated enum ClothingSlot: String, CaseIterable, Codable, Sendable {
 
     var name: String { rawValue.uppercased() }
 }
+
+/// One line of the outfit list: an item in its slot, or an extra.
+nonisolated enum OutfitLineItem: Equatable, Hashable, Sendable {
+    case head(HeadItem), top(TopItem), jacket(JacketItem), hands(HandsItem), bottoms(BottomsItem)
+    case neck(NeckItem), socks(SocksItem), extra(ExtraItem)
+
+    var name: String {
+        switch self {
+        case .head(let item): item.name
+        case .top(let item): item.name
+        case .jacket(let item): item.name
+        case .hands(let item): item.name
+        case .bottoms(let item): item.name
+        case .neck(let item): item.name
+        case .socks(let item): item.name
+        case .extra(let item): item.name
+        }
+    }
+}

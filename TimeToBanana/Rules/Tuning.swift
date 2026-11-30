@@ -1,0 +1,83 @@
+//
+//  Tuning.swift
+//  TimeToBanana
+//
+//  Every number the outfit picker and the forecast use, in one place, like
+//  Skate's Tuning.swift. Temperatures are °F "run temperature": feels like,
+//  plus the runner's hot/cold offset and the run type.
+//
+
+import Foundation
+
+nonisolated enum Tuning {
+    // MARK: The outfit table (requirements 3.5). Each is the lowest run temperature of its row.
+
+    static let singletFrom = 80.0
+    static let warmFrom = 70.0          // cap or visor
+    static let shortSleeveFrom = 50.0
+    static let longSleeveFrom = 45.0    // long sleeve, shorts
+    static let headbandFrom = 35.0      // long sleeve, long bottoms, light gloves, headband
+    static let lightJacketFrom = 25.0   // + light jacket, beanie
+    static let baseLayerFrom = 15.0     // base layer, mittens, gaiter
+    static let insulatedFrom = 0.0      // insulated jacket, wind pants, wool socks
+    // Below insulatedFrom: everything, and consider the treadmill.
+
+    // MARK: The runner
+
+    /// How much each step of "runs hot or cold" shifts the run temperature.
+    static func warmthOffset(_ warmth: RunsWarmth) -> Double {
+        switch warmth {
+        case .veryCold: -10
+        case .cold: -5
+        case .neutral: 0
+        case .hot: 5
+        case .veryHot: 10
+        }
+    }
+
+    /// Races and hard workouts run warmer.
+    static func runTypeOffset(_ type: RunType) -> Double {
+        switch type {
+        case .easy, .long: 0
+        case .workout, .race: 5
+        }
+    }
+
+    // MARK: Weather
+
+    /// A rain chance at or above this counts as rain.
+    static let rainChance = 0.5
+    /// Above this, rain adds only an optional light rain jacket.
+    static let rainJacketOptionalAbove = 50.0
+    /// Wind at or above this calls for at least a light jacket below `windJacketBelow`.
+    static let windyMph = 15.0
+    static let windJacketBelow = 55.0
+    /// UV at or above this adds sunscreen and sunglasses.
+    static let highUV = 6
+    /// Hot and sticky: feels like at or above `heatFrom` with a dew point at or above `stickyDewPoint`.
+    static let heatFrom = 80.0
+    static let stickyDewPoint = 65.0
+
+    // MARK: The runner's buddy and face
+
+    static let dogCoatBelow = 35.0
+    static let shiverBelow = 35.0
+    static let sweatFrom = 80.0
+
+    // MARK: Forecast
+
+    /// Hourly forecasts reach this many days out (WeatherKit's 10-day forecast).
+    static let hourlyDays = 10
+    /// Long-range daily forecasts reach this far (AccuWeather's 45-day).
+    static let longRangeDays = 45
+    /// Keep a forecast this long before asking again.
+    static let cacheSeconds: TimeInterval = 30 * 60
+    /// A picked place and time go back to "here, now" after the app is away this long.
+    static let pickResetSeconds: TimeInterval = 60 * 60
+    /// Days out from which a race card says "check again closer to race day".
+    static let checkAgainDays = 11
+
+    /// For estimating an hour from a day's low and high.
+    static let coolestHour = 6.0
+    static let warmestHour = 15.0
+}
