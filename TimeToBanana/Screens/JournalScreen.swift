@@ -43,6 +43,9 @@ struct JournalScreen: View {
                         addButton("+ RUN") { sheet = .newRun }
                         addButton("+ RACE") { sheet = .newRace }
                     }
+                    if HealthImporter.isAvailable && (!app.settings.healthImport || journal.journal.entries.isEmpty) {
+                        HealthPanel(compact: true)
+                    }
                     let pinned = journal.journal.pinned()
                     let shown = showAllPinned ? pinned : Array(pinned.prefix(Journal.pinnedShown))
                     ForEach(shown) { entry in
@@ -166,6 +169,12 @@ struct EntryRow: View {
                               color: Palette.lightGrey)
                     PixelText(entry.displayTitle, scale: 2, color: entry.isRace ? Palette.banana : Palette.white)
                     PixelText(details(unit), scale: 1, color: Palette.lightGrey)
+                    if let source = entry.healthSource {
+                        HStack(spacing: 4) {
+                            PixelImage(canvas: MiscArt.heartCanvas(), scale: 1)
+                            PixelText("FROM " + source.uppercased(), scale: 1, color: Palette.lightGrey)
+                        }
+                    }
                     if let race = entry.race, let banana = race.result?.bananaSeconds {
                         HStack(spacing: 4) {
                             PixelImage(canvas: LogoArt.plainBanana(), scale: 1)

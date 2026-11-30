@@ -55,6 +55,14 @@ final class JournalModel {
         write()
     }
 
+    /// Merges runs from Apple Health and saves. Returns how many were new.
+    func importRuns(_ runs: [HealthRun]) -> Int {
+        guard !runs.isEmpty else { return 0 }
+        let added = journal.merge(runs)
+        write()
+        return added
+    }
+
     func delete(_ id: UUID) {
         journal.delete(id)
         write()

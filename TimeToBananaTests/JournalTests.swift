@@ -99,3 +99,68 @@ struct JournalTests {
         #expect(JournalFormat.ordinal(103) == "103RD")
     }
 }
+
+struct HealthMergeTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return calendar
+    }
+    private var morning: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 7))! }
+
+    private func run(_ id: String, meters: Double? = 8000, at date: Date? = nil) -> HealthRun {
+        HealthRun(id: id, start: date ?? morning, durationSeconds: 2400, meters: meters, source: "Garmin Connect")
+    }
+
+    @Test func importsNewRuns() {
+        var journal = Journal()
+        #expect(journal.merge([run("a"), run("b", at: morning.addingTimeInterval(86400))], calendar: calendar) == 2)
+        #expect(journal.entries.count == 2)
+        #expect(journal.entries[0].distanceMeters == 8000)
+        #expect(journal.entries[0].healthSource == "Garmin Connect")
+    }
+
+    @Test func syncingAgainKeepsNotesAndAddsNoDuplicates() {
+        var journal = Journal()
+        journal.merge([run("a")], calendar: calendar)
+        journal.entries[0].notes = "Windy on the bridge"
+        journal.entries[0].title = "Bridge loop"
+        journal.entries[0].feeling = 3
+        var edited = run("a", meters: 8100)
+        edited.durationSeconds = 2450
+        #expect(journal.merge([edited], calendar: calendar) == 0)
+        #expect(journal.entries.count == 1)
+        let entry = journal.entries[0]
+        #expect(entry.notes == "Windy on the bridge" && entry.title == "Bridge loop" && entry.feeling == 3)
+        #expect(entry.distanceMeters == 8100 && entry.durationSeconds == 2450)
+    }
+
+    @Test func linksARunTypedInByHand() {
+        var journal = Journal()
+        journal.save(JournalEntry(date: morning.addingTimeInterval(3600), title: "Easy", distanceMeters: 7900,
+                                  notes: "Typed it myself"))
+        #expect(journal.merge([run("a")], calendar: calendar) == 0)
+        #expect(journal.entries.count == 1)
+        #expect(journal.entries[0].healthID == "a")
+        #expect(journal.entries[0].notes == "Typed it myself")
+    }
+
+    @Test func aDifferentRunTheSameDayIsItsOwnEntry() {
+        var journal = Journal()
+        journal.save(JournalEntry(date: morning, distanceMeters: 3000))
+        #expect(journal.merge([run("a", meters: 10000)], calendar: calendar) == 1)
+        #expect(journal.entries.count == 2)
+    }
+
+    @Test func racesAreNeverLinkedToImportedRuns() {
+        var journal = Journal()
+        journal.save(JournalEntry(date: morning, race: RaceInfo(name: "Turkey Trot", distance: .fiveK)))
+        #expect(journal.merge([run("a", meters: 5000)], calendar: calendar) == 1)
+    }
+
+    @Test func oldJournalsWithoutHealthFieldsStillLoad() throws {
+        let json = #"{"entries":[{"id":"9E0C1C4A-6D4B-4F55-9C3B-6A6B3E1C2D11","date":"2026-11-01T15:00:00Z","hasTime":true,"title":"","notes":""}],"version":1}"#
+        let journal = try JournalFile.decoder.decode(Journal.self, from: Data(json.utf8))
+        #expect(journal.entries.first?.healthID == nil)
+    }
+}

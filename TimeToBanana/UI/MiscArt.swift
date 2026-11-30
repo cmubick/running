@@ -226,6 +226,22 @@ enum MiscArt {
 
     static let faceNames = ["AWFUL", "ROUGH", "OK", "GOOD", "GREAT"]
 
+    // MARK: Heart, 8 x 7, for Apple Health
+
+    static let heart = [
+        ".rr..rr.",
+        "rwrrrrrr",
+        "rwrrrrrr",
+        "rrrrrrrr",
+        ".rrrrrr.",
+        "..rrrr..",
+        "...rr...",
+    ]
+
+    static func heartCanvas() -> PixelCanvas {
+        PixelSprite(heart, colors: ["r": PixelColor(0xF83858), "w": Palette.white]).canvas()
+    }
+
     // MARK: Trophy, 12 x 12
 
     static let trophy = [
@@ -250,6 +266,6 @@ enum MiscArt {
 
     /// Every fixed template, for checking widths in tests.
     static var allTemplates: [[String]] {
-        [temperature, feelsLike, wind, rainDrop, dark, sunny, pin, clock, trophy] + faceRows
+        [temperature, feelsLike, wind, rainDrop, dark, sunny, pin, clock, trophy, heart] + faceRows
     }
 }

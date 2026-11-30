@@ -80,6 +80,18 @@ pace for a pace or speed. k comes from experience (1.08 / 1.06 / 1.05) unless
 the runner moves the slider on ME. Tested against the requirements' 22:00 5K
 example and Chris's pace chart (within 3% from an 8:00 mile).
 
+### Apple Health import
+
+`Services/HealthImporter.swift` reads running workouts from HealthKit (read
+only) with an anchored query, so each sync fetches only what changed, and an
+observer query with background delivery so new runs come in on their own.
+`Journal.merge` in `Rules/Journal.swift` adds them without duplicates: each
+entry keeps its Health workout ID, re-syncs keep the runner's notes, and a run
+typed in by hand the same day with about the same distance is linked instead.
+Debug builds: `-sampleHealthRun YES` saves a made-up 5-mile run to Health in the
+simulator, to see the import work (it asks for write access; release builds
+never do).
+
 ### Run Journal
 
 `Rules/Journal.swift`: runs and races in one JSON file

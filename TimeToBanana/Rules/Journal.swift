@@ -88,6 +88,10 @@ nonisolated struct JournalEntry: Codable, Equatable, Identifiable, Sendable {
     var weather: EntryWeather?
     /// Set for races, the only special kind of entry in v1.
     var race: RaceInfo?
+    /// The Apple Health workout this entry came from, so it isn't imported twice.
+    var healthID: String?
+    /// The app that recorded it, like "Garmin Connect".
+    var healthSource: String?
 
     var isRace: Bool { race != nil }
 
@@ -236,5 +240,66 @@ nonisolated enum JournalFormat {
             }
         }
         return "\(number)\(suffix)"
+    }
+}
+
+// MARK: - Apple Health
+
+/// A run as Apple Health has it: any app's running workout (Apple Watch, Garmin
+/// Connect, Strava and others that write to Health).
+nonisolated struct HealthRun: Equatable, Sendable {
+    /// HealthKit's UUID for the workout. Stays the same every time it syncs.
+    var id: String
+    var start: Date
+    var durationSeconds: Double
+    var meters: Double?
+    /// The app that recorded it, like "Garmin Connect".
+    var source: String
+}
+
+extension Journal {
+    /// Adds runs from Apple Health. A run already in the journal (by its Health ID)
+    /// gets its date, distance and time refreshed, and keeps the runner's title,
+    /// notes and feeling. A run typed in by hand on the same day with about the
+    /// same distance is linked instead of duplicated. Returns how many were new.
+    @discardableResult
+    nonisolated mutating func merge(_ runs: [HealthRun], calendar: Calendar = .current) -> Int {
+        var added = 0
+        for run in runs {
+            if let index = entries.firstIndex(where: { $0.healthID == run.id }) {
+                entries[index].refresh(from: run)
+                continue
+            }
+            if let index = entries.firstIndex(where: { $0.matchesByHand(run, calendar: calendar) }) {
+                entries[index].healthID = run.id
+                entries[index].refresh(from: run)
+                continue
+            }
+            var entry = JournalEntry(date: run.start)
+            entry.healthID = run.id
+            entry.refresh(from: run)
+            entries.append(entry)
+            added += 1
+        }
+        return added
+    }
+}
+
+extension JournalEntry {
+    /// Takes Health's numbers; leaves the runner's own words alone.
+    nonisolated mutating func refresh(from run: HealthRun) {
+        date = run.start
+        hasTime = true
+        durationSeconds = run.durationSeconds
+        if let meters = run.meters, meters > 0 { distanceMeters = meters }
+        healthSource = run.source
+    }
+
+    /// A hand-typed run (not from Health, not a race) on the run's day, with no
+    /// distance or one within 10% of it.
+    nonisolated func matchesByHand(_ run: HealthRun, calendar: Calendar) -> Bool {
+        guard healthID == nil, race == nil, calendar.isDate(date, inSameDayAs: run.start) else { return false }
+        guard let mine = distanceMeters, let theirs = run.meters, theirs > 0 else { return true }
+        return abs(mine - theirs) / theirs <= 0.1
     }
 }

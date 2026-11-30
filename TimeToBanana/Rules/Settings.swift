@@ -63,6 +63,9 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
     var shortsDownTo = 45.0
     var glovesFrom = 44.0
 
+    /// Bring runs in from Apple Health, and keep them coming.
+    var healthImport = false
+
     // Pace (requirements 4.4).
     /// No longer used: race estimates always slow down with distance (Chris,
     /// 2026-11-30). Kept so saved settings still decode; never reuse the name.
@@ -88,6 +91,7 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
         shortsDownTo = (try? c.decodeIfPresent(Double.self, forKey: .shortsDownTo)) ?? d.shortsDownTo
         glovesFrom = (try? c.decodeIfPresent(Double.self, forKey: .glovesFrom)) ?? d.glovesFrom
         dynamicPacing = (try? c.decodeIfPresent(Bool.self, forKey: .dynamicPacing)) ?? d.dynamicPacing
+        healthImport = (try? c.decodeIfPresent(Bool.self, forKey: .healthImport)) ?? d.healthImport
         experience = (try? c.decodeIfPresent(Experience.self, forKey: .experience)) ?? d.experience
         customFatigue = try? c.decodeIfPresent(Double.self, forKey: .customFatigue)
     }

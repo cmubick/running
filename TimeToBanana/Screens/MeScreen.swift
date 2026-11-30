@@ -36,6 +36,7 @@ struct MeScreen: View {
                     BuddyPicker()
                     WearSettingsPanel()
                     PaceSettingsPanel()
+                    HealthPanel()
                     PixelPanel {
                         VStack(alignment: .leading, spacing: 12) {
                             PixelText("UNITS", scale: 2, color: Palette.banana)

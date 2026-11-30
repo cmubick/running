@@ -393,10 +393,33 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   (same rule as Skate).
 - **On device only** in v1 (decided): no iCloud sync. Deleting the app deletes
   the journal; the App Store listing and the ME screen should say so.
-- **Entries are manual** in v1 (decided). Apple Health, and Health Connect on
-  Android, come later (see the backlog). Keep the entry model close to what
-  those give (date, distance, duration, type) so imports fit without a
-  migration.
+- **Runs come in from Apple Health** (decided 2026-11-30, moved up from the
+  backlog). See 5.5. Entries can still be added by hand.
+
+### 5.5 Apple Health import
+
+- **What:** every running workout in Apple Health becomes a journal entry
+  (date and time, distance, duration), ready for the runner's title, notes and
+  feeling. Anything that saves runs to Health counts: Apple Watch, Garmin
+  Connect, Strava, Nike Run Club, COROS, Polar and others. Garmin users who
+  don't sync to Health can turn it on in Garmin Connect, so no separate Garmin
+  or Strava integration is needed for now.
+- **Turning it on:** an IMPORT MY RUNS button at the top of the journal (until
+  there's something in it) and on ME. Health asks for read access to workouts
+  and walking + running distance, and how far back to share. Read only: the app
+  never writes to Health.
+- **Automatic:** after that it keeps up by itself. An observer with background
+  delivery wakes the app when Health gets a new workout (needs Background App
+  Refresh on), and the app also syncs each time it opens. An anchored query
+  fetches only what changed. SYNC NOW is there too.
+- **No duplicates:** each entry keeps its Health workout ID. Syncing again
+  updates the numbers and keeps the runner's title, notes and feeling. A run
+  typed in by hand on the same day with about the same distance (within 10%) is
+  linked instead of duplicated. Races are never linked to imported runs.
+- **Shows** a small heart and "FROM GARMIN CONNECT" (the recording app) on the
+  entry.
+- **Privacy:** Health data stays on the phone; nothing is collected.
+- **Android:** Health Connect later, the same way.
 
 ---
 
@@ -502,8 +525,8 @@ In rough order:
    notifications).
 8. **Widgets:** today's outfit on the home screen and lock screen; race
    countdown.
-9. **Apple Health import** (and Health Connect on Android) to fill the journal
-   automatically. Chris wants this eventually. Strava later, maybe.
+9. **Health Connect import on Android**, like the Apple Health import in 5.5
+   (done on iOS). Strava directly, maybe, for people who don't sync to Health.
 10. **TTB leaderboard:** your lowest Times to Banana across races, and a
     "best banana" badge.
 11. **iCloud sync and export** (CSV or JSON) of the journal.
