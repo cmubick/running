@@ -130,7 +130,7 @@ struct EntryEditor: View {
                 Button {
                     link(to: race)
                 } label: {
-                    PixelText("IT WAS \(race.displayTitle.uppercased())", scale: 2)
+                    PixelText("YES, IT WAS \(race.displayTitle.uppercased())", scale: 2)
                 }
                 .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
                 .accessibilityHint("Uses this run as the results for that race")
@@ -141,7 +141,7 @@ struct EntryEditor: View {
                         Button("\(race.displayTitle) · \(Format.dayMonth(race.date))") { link(to: race) }
                     }
                 } label: {
-                    PixelText(sameDay.isEmpty ? "LINK TO A RACE IN MY JOURNAL" : "A DIFFERENT RACE IN MY JOURNAL", scale: 2)
+                    PixelText(sameDay.isEmpty ? "YES, PICK IT FROM MY RACES" : "YES, A DIFFERENT RACE OF MINE", scale: 2)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(Palette.blue.color)
@@ -154,7 +154,7 @@ struct EntryEditor: View {
                 entry.makeRace()
                 if case .custom(let meters) = entry.race?.distance { customDistance = meters }
             } label: {
-                PixelText("NO, MAKE IT A NEW RACE", scale: 2)
+                PixelText("YES, ADD IT AS A NEW RACE", scale: 2)
             }
             .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
         }
