@@ -2,7 +2,7 @@ import AppKit
 import ImageIO
 
 // Draws the Time to Banana app icon: the TTB banana logo (from LogoArt.swift)
-// over a finish-line checker strip, on a 32 x 32 grid blown up to 1024, or to
+// (TTB above the banana) over a finish-line checker strip, on a 32 x 32 grid blown up to 1024, or to
 // another multiple of 32 (Google Play's icon is 512).
 // usage: swift make_icon.swift <out.png> <light|dark|tinted> [size]
 let args = CommandLine.arguments
@@ -57,27 +57,32 @@ if tinted {
 
 // The banana, from LogoArt.banana. Keep the two in step.
 let banana = [
-    "...........................oo.",
-    "bb........................obo.",
-    ".bb......................obbo.",
-    "..ooo...................oyybo.",
+    ".....WWWWWWWWWWWWWWWWWW.......",
+    ".....WkkkkkWkkkkkWkkkkWW......",
+    ".....WWWkWWWWWkWWWkWWWkW......",
+    ".......WkW...WkW.WkWWWkW......",
+    ".......WkW...WkW.WkkkkWW......",
+    ".......WkW...WkW.WkWWWkW...oo.",
+    "bb.....WkW...WkW.WkWWWkW..obo.",
+    ".bb....WkW...WkW.WkkkkWW.obbo.",
+    "..ooo..WWW...WWW.WWWWWW.oyybo.",
     "..obwoo...............oowyyyo.",
     "..ogywwooo.........ooowwyyyyo.",
-    "..ogyWWWWWWWWWWWWWWWWWWyyyyo..",
-    "..oyyWkkkkkWkkkkkWkkkkWWyyyo..",
-    "...oyWWWkWWWWWkWWWkWWWkWyyyo..",
-    "...ogyyWkWyyyWkWyWkWWWkWygo...",
-    "....ogyWkWyyyWkWyWkkkkWWggo...",
-    "....oggWkWyyyWkWyWkWWWkWgo....",
-    ".....ogWkWyyyWkWyWkWWWkWo.....",
-    "......oWkWyyyWkWyWkkkkWW......",
-    ".......WWWgggWWWgWWWWWW.......",
+    "..ogyyywwwooooooooowwwyyyyyo..",
+    "..oyyyyyyywwwwwwwwwyyyyyyyyo..",
+    "...oyyyyyyyyyyyyyyyyyyyyyyyo..",
+    "...ogyyyyyyyyyyyyyyyyyyyygo...",
+    "....ogyyyyyyyyyyyyyyyyyyggo...",
+    "....oggyyyyyyyyyyyyyyygggo....",
+    ".....ogggyyyyyyyyyyyygggo.....",
+    "......oggyyyyyyyyyyyggoo......",
+    ".......oogggggggggggoo........",
     ".........ooooooooooo..........",
 ]
 let colors: [Character: UInt32] = [
     "o": 0x101010, "y": 0xF8D800, "g": 0xAC7C00, "w": 0xFCFCA0, "b": 0x7C3C00, "k": 0x101010, "W": 0xFCFCFC,
 ]
-draw(banana, 1, 7, colors)
+draw(banana, 1, 4, colors)
 
 // Paint the grid at full size.
 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,

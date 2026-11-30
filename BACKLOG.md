@@ -30,7 +30,7 @@ was decided while building, and what's left.
   within 10 days and sets the Wear tab to that city and start time.
 - **Race done:** after adding results, a sheet shows the trophy (goal beaten) or
   the logo, with the thank-you and the tip jar, as the spec's quiet tip ask.
-- **Logo:** the TTB letters are ringed in white rather than only drop-shadowed,
+- **Logo:** TTB sits above the banana, in its curve (Chris, 2026-11-30), ringed in white rather than only drop-shadowed,
   so they read on the banana at icon size. Easy to change in `LogoArt.swift`
   and `make_icon.swift`.
 
