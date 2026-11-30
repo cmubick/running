@@ -24,9 +24,9 @@ extension PixelCanvas {
         return out
     }
 
-    /// A UIImage `points` screen points per canvas pixel, drawn at the screen's own resolution.
-    func uiImage(points: Int, screenScale: Int) -> UIImage {
-        let factor = max(1, points * screenScale)
+    /// A UIImage `devicePixels` screen pixels per canvas pixel, at the screen's own resolution.
+    func uiImage(devicePixels: Int, screenScale: Int) -> UIImage {
+        let factor = max(1, devicePixels)
         guard let image = scaled(by: factor).cgImage() else { return UIImage() }
         return UIImage(cgImage: image, scale: CGFloat(screenScale), orientation: .up)
     }
@@ -34,8 +34,20 @@ extension PixelCanvas {
 
 /// Points per pixel for art and text. Bigger text sizes step everything up one.
 struct PixelScale {
-    static func adjusted(_ base: Int, for size: DynamicTypeSize) -> Int {
-        size >= .xxLarge ? base + 1 : base
+    /// Text draws a little smaller than its nominal scale: at scale 2 the font's
+    /// pixels are 1.67 points, which reads well without crowding a small phone.
+    static let textFactor = 5.0 / 6.0
+
+    /// Larger accessibility text sizes step text up by a fifth, not a whole size,
+    /// so layouts still fit.
+    static func adjusted(_ base: Double, for size: DynamicTypeSize) -> Double {
+        size >= .xxLarge ? base * 1.2 : base
+    }
+
+    /// Whole screen pixels per font pixel for a scale in points, so text stays sharp
+    /// at in-between sizes. Never under one point, so the smallest text stays legible.
+    static func devicePixels(_ points: Double, screenScale: Int) -> Int {
+        max(screenScale, Int((points * Double(screenScale)).rounded()))
     }
 }
 
@@ -61,18 +73,23 @@ struct PixelImage: View {
     }
 }
 
-/// Text in the pixel font, wrapping like normal text. Characters the font doesn't
+/// Text in the pixel font, wrapping like normal text. `scale` is points per font
+/// pixel and can be fractional (1.5): it's rounded to whole screen pixels. Characters the font doesn't
 /// have (emoji, other scripts) are drawn in the system font at a matching size.
 struct PixelText: View {
     let text: String
-    var scale: Int = 2
+    var scale: Double = 2
     var color: PixelColor = Palette.white
     var shadow: PixelColor? = Palette.black
+    /// False for labels that must keep their size, like the tab bar's.
+    var growsWithTextSize = true
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.displayScale) private var displayScale
 
-    init(_ text: String, scale: Int = 2, color: PixelColor = Palette.white, shadow: PixelColor? = Palette.black) {
+    init(_ text: String, scale: Double = 2, color: PixelColor = Palette.white, shadow: PixelColor? = Palette.black,
+         growsWithTextSize: Bool = true) {
+        self.growsWithTextSize = growsWithTextSize
         self.text = text
         self.scale = scale
         self.color = color
@@ -80,9 +97,12 @@ struct PixelText: View {
     }
 
     var body: some View {
-        let points = PixelScale.adjusted(scale, for: typeSize)
-        return PixelText.compose(text, points: points, color: color, shadow: shadow, screenScale: Int(displayScale.rounded()))
-            .lineSpacing(CGFloat(points))
+        let screenScale = max(1, Int(displayScale.rounded()))
+        let nominal = scale * PixelScale.textFactor
+        let device = PixelScale.devicePixels(growsWithTextSize ? PixelScale.adjusted(nominal, for: typeSize) : nominal,
+                                             screenScale: screenScale)
+        return PixelText.compose(text, devicePixels: device, color: color, shadow: shadow, screenScale: screenScale)
+            .lineSpacing(CGFloat(device) / CGFloat(screenScale))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
@@ -90,11 +110,12 @@ struct PixelText: View {
 
     private static var cache: [String: UIImage] = [:]
 
-    private static func image(_ word: String, points: Int, color: PixelColor, shadow: PixelColor?, screenScale: Int) -> UIImage {
+    private static func image(_ word: String, devicePixels: Int, color: PixelColor, shadow: PixelColor?,
+                              screenScale: Int) -> UIImage {
         let shadowKey = shadow.map { "\($0.r),\($0.g),\($0.b)" } ?? "-"
-        let key = "\(word)|\(points)|\(screenScale)|\(color.r),\(color.g),\(color.b),\(color.a)|\(shadowKey)"
+        let key = "\(word)|\(devicePixels)|\(screenScale)|\(color.r),\(color.g),\(color.b),\(color.a)|\(shadowKey)"
         if let cached = cache[key] { return cached }
-        let image = PixelFont.canvas(word, color: color, shadow: shadow).uiImage(points: points, screenScale: screenScale)
+        let image = PixelFont.canvas(word, color: color, shadow: shadow).uiImage(devicePixels: devicePixels, screenScale: screenScale)
         if cache.count > 600 { cache.removeAll() }
         cache[key] = image
         return image
@@ -102,18 +123,20 @@ struct PixelText: View {
 
     /// Splits text into runs the pixel font can draw (as images) and runs it can't
     /// (as system text), with a break allowed after every space.
-    static func compose(_ text: String, points: Int, color: PixelColor, shadow: PixelColor?, screenScale: Int) -> Text {
+    static func compose(_ text: String, devicePixels: Int, color: PixelColor, shadow: PixelColor?,
+                        screenScale: Int) -> Text {
+        let points = CGFloat(devicePixels) / CGFloat(screenScale)
         var result = Text(verbatim: "")
         // The image's bottom is the descender plus the shadow row, below the baseline.
-        let drop = CGFloat((PixelFont.descent + 1) * points)
-        let systemSize = CGFloat(PixelFont.capHeight * points) / 0.7
+        let drop = CGFloat(PixelFont.descent + 1) * points
+        let systemSize = CGFloat(PixelFont.capHeight) * points / 0.7
         var run = ""
         var inFont = true
 
         func flush() {
             guard !run.isEmpty else { return }
             if inFont {
-                let image = image(run, points: points, color: color, shadow: shadow, screenScale: screenScale)
+                let image = image(run, devicePixels: devicePixels, color: color, shadow: shadow, screenScale: screenScale)
                 result = result + Text(Image(uiImage: image)).baselineOffset(-drop)
             } else {
                 result = result + Text(verbatim: run)
@@ -150,11 +173,12 @@ struct PixelText: View {
 struct PixelButtonStyle: ButtonStyle {
     var fill: PixelColor = Palette.blue
     var edge: PixelColor = Palette.navyEdge
+    var horizontalPadding: CGFloat = 12
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         return configuration.label
-            .padding(.horizontal, 12)
+            .padding(.horizontal, horizontalPadding)
             .padding(.vertical, 8)
             .background(fill.color)
             .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))

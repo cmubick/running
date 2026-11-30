@@ -69,12 +69,24 @@ struct PixelChoiceRow<Choice: Hashable>: View {
     let choices: [Choice]
     @Binding var selection: Choice
     let label: (Choice) -> String
+    /// Buttons share the row's width equally, with smaller text, so a row of
+    /// four fits on the narrowest iPhone.
+    var fillsWidth = false
     @Environment(AppModel.self) private var model
+
+    init(title: String, choices: [Choice], selection: Binding<Choice>, fillsWidth: Bool = false,
+         label: @escaping (Choice) -> String) {
+        self.title = title
+        self.choices = choices
+        _selection = selection
+        self.fillsWidth = fillsWidth
+        self.label = label
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             PixelText(title, scale: 2, color: Palette.lightGrey)
-            HStack(spacing: 8) {
+            HStack(spacing: fillsWidth ? 6 : 8) {
                 ForEach(choices, id: \.self) { choice in
                     let chosen = choice == selection
                     Button {
@@ -83,11 +95,13 @@ struct PixelChoiceRow<Choice: Hashable>: View {
                         Sounds.shared.play(.click)
                         selection = choice
                     } label: {
-                        PixelText(label(choice), scale: 2, color: chosen ? Palette.black : Palette.white,
+                        PixelText(label(choice), scale: fillsWidth ? 1.34 : 2, color: chosen ? Palette.black : Palette.white,
                                   shadow: chosen ? nil : Palette.black)
+                            .frame(maxWidth: fillsWidth ? .infinity : nil)
                     }
                     .buttonStyle(PixelButtonStyle(fill: chosen ? Palette.banana : Palette.panelLight,
-                                                  edge: chosen ? Palette.gold : Palette.black))
+                                                  edge: chosen ? Palette.gold : Palette.black,
+                                                  horizontalPadding: fillsWidth ? 4 : 12))
                     .accessibilityLabel(label(choice))
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                 }

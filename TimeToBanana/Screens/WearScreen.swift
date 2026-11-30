@@ -67,7 +67,6 @@ struct WearScreen: View {
                 HStack(spacing: 6) {
                     PixelImage(canvas: MiscArt.icon(MiscArt.pin), scale: 2)
                     PixelText(placeLabel, scale: 2)
-                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -96,7 +95,8 @@ struct WearScreen: View {
 
     private var runTypeRow: some View {
         @Bindable var wear = wear
-        return PixelChoiceRow(title: "TODAY'S RUN", choices: RunType.allCases, selection: $wear.runType) { $0.name }
+        return PixelChoiceRow(title: "TODAY'S RUN", choices: RunType.allCases, selection: $wear.runType,
+                              fillsWidth: true) { $0.name }
     }
 
     private func message(_ title: String, _ detail: String, button: String?, action: @escaping () -> Void) -> some View {
@@ -213,15 +213,15 @@ struct WeatherLine: View {
     var body: some View {
         PixelPanel {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    item(MiscArt.temperature, Format.temperature(weather.temperature, settings.temperatureUnit),
-                         "Temperature")
-                    item(MiscArt.feelsLike, Format.temperature(weather.feelsLike, settings.temperatureUnit),
-                         "Feels like")
-                    item(MiscArt.wind, Format.wind(weather.windSpeed, settings.distanceUnit), "Wind")
-                    item(MiscArt.rainDrop, "\(Int((weather.precipitationChance * 100).rounded()))%", "Chance of rain")
-                    if !weather.isDaylight {
-                        PixelImage(canvas: MiscArt.icon(MiscArt.dark), scale: 2, label: "Dark")
+                // One line if it fits, otherwise two.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        temperatures
+                        windAndRain
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 10) { temperatures }
+                        HStack(spacing: 10) { windAndRain }
                     }
                 }
                 PixelText(weather.condition.name, scale: 2, color: Palette.lightGrey)
@@ -239,11 +239,25 @@ struct WeatherLine: View {
         }
     }
 
+    @ViewBuilder private var temperatures: some View {
+        item(MiscArt.temperature, Format.temperature(weather.temperature, settings.temperatureUnit), "Temperature")
+        item(MiscArt.feelsLike, Format.temperature(weather.feelsLike, settings.temperatureUnit), "Feels like")
+    }
+
+    @ViewBuilder private var windAndRain: some View {
+        item(MiscArt.wind, Format.wind(weather.windSpeed, settings.distanceUnit), "Wind")
+        item(MiscArt.rainDrop, "\(Int((weather.precipitationChance * 100).rounded()))%", "Chance of rain")
+        if !weather.isDaylight {
+            PixelImage(canvas: MiscArt.icon(MiscArt.dark), scale: 2, label: "Dark")
+        }
+    }
+
     private func item(_ icon: [String], _ value: String, _ label: String) -> some View {
         HStack(spacing: 3) {
             PixelImage(canvas: MiscArt.icon(icon), scale: 2)
             PixelText(value, scale: 2)
         }
+        .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label) \(value)")
     }

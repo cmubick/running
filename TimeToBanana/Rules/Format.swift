@@ -14,7 +14,8 @@ nonisolated enum Format {
     }
 
     static func wind(_ mph: Double, _ distance: DistanceUnit) -> String {
-        distance == .miles ? "\(Int(mph.rounded())) MPH" : "\(Int((mph * 1.609344).rounded())) KM/H"
+        // A no-break space keeps the number and its unit together when text wraps.
+        distance == .miles ? "\(Int(mph.rounded()))\u{00A0}MPH" : "\(Int((mph * 1.609344).rounded()))\u{00A0}KM/H"
     }
 
     /// "UPDATED JUST NOW", "UPDATED 12 MIN AGO", "UPDATED 3 HR AGO".

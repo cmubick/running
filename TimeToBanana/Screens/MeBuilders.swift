@@ -137,7 +137,7 @@ struct Stepper3: View {
         HStack(spacing: 6) {
             arrow("<", -1)
             PixelText(label, scale: 2)
-                .frame(minWidth: 90)
+                .frame(minWidth: 60)
             arrow(">", 1)
         }
         .accessibilityElement(children: .ignore)
@@ -153,7 +153,9 @@ struct Stepper3: View {
         } label: {
             PixelText(text, scale: 2)
         }
-        .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
+        .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black, horizontalPadding: 10))
+        // Arrows keep their size; the label beside them gives way first.
+        .fixedSize()
     }
 }
 
