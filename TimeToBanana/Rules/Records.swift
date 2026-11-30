@@ -24,6 +24,21 @@ nonisolated enum RecordDistance: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// About the men's world record, rounded down: nothing a watch says is faster
+    /// than this is real (it's a GPS jump or a typo).
+    var worldRecordSeconds: Double {
+        switch self {
+        case .mile: 223
+        case .fiveK: 755
+        case .tenK: 1571
+        case .half: 3451
+        case .marathon: 7235
+        }
+    }
+
+    /// Whether a time at this distance could really have happened.
+    func isPossible(_ seconds: Double) -> Bool { seconds >= worldRecordSeconds }
+
     var name: String {
         switch self {
         case .mile: "MILE"
@@ -79,15 +94,22 @@ extension Journal {
     }
 
     /// The best time at each distance, fastest first by distance order (mile to marathon).
-    /// Times faster than the world record are ignored, as typos.
+    /// Times faster than the world record are ignored, as typos or GPS jumps, and
+    /// so are records the runner marked as not real.
     nonisolated func personalRecords() -> [PersonalRecord] {
         var best: [RecordDistance: PersonalRecord] = [:]
-        func consider(_ record: PersonalRecord) {
-            guard record.distance.meters / record.seconds <= PaceMath.fastest else { return }
+        func considerAny(_ record: PersonalRecord) {
+            guard record.distance.isPossible(record.seconds) else { return }
             if let current = best[record.distance], current.seconds <= record.seconds { return }
             best[record.distance] = record
         }
         for entry in entries {
+            // Records the runner said weren't real.
+            let ignored = Set(entry.ignoredRecords ?? [])
+            func consider(_ record: PersonalRecord) {
+                guard !ignored.contains(record.distance.rawValue) else { return }
+                considerAny(record)
+            }
             if let (distance, seconds) = Journal.recordEffort(entry) {
                 consider(PersonalRecord(distance: distance, seconds: seconds, entryID: entry.id, date: entry.date,
                                         fromRace: entry.race != nil))

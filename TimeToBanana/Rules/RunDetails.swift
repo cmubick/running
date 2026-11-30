@@ -192,12 +192,33 @@ nonisolated enum RunAnalysis {
         return best
     }
 
-    /// Best efforts at every record distance the run covers.
+    /// Faster than a runner goes, except in a sprint: 9 m/s is a 2:59 mile pace.
+    static let maxRunningSpeed = 9.0
+
+    /// The distance stream with GPS jumps taken out: no stretch between two
+    /// samples counts for more than `maxRunningSpeed` would cover.
+    static func despiked(_ distance: [TimedValue]) -> [TimedValue] {
+        guard var previous = distance.first else { return [] }
+        var out = [previous]
+        var total = previous.v
+        for sample in distance.dropFirst() {
+            let step = max(0, sample.v - previous.v)
+            let dt = max(0, sample.t - previous.t)
+            total += min(step, dt * maxRunningSpeed)
+            out.append(TimedValue(t: sample.t, v: total))
+            previous = sample
+        }
+        return out
+    }
+
+    /// Best efforts at every record distance the run covers, ignoring GPS jumps
+    /// and anything faster than the world record.
     static func bestEfforts(_ details: RunDetails) -> [RecordDistance: Double] {
         var efforts: [RecordDistance: Double] = [:]
+        let distanceRun = despiked(details.distance)
         for distance in RecordDistance.allCases {
-            if let seconds = bestEffort(meters: distance.meters, in: details.distance),
-               distance.meters / seconds <= PaceMath.fastest {
+            if let seconds = bestEffort(meters: distance.meters, in: distanceRun),
+               distance.isPossible(seconds) {
                 efforts[distance] = seconds
             }
         }

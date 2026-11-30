@@ -4,7 +4,8 @@
 //
 //  The runner's personal records at the top of the journal: the best mile, 5K,
 //  10K, half and marathon. Tap one to open the run or race that set it. A record
-//  set in the last week says NEW!
+//  set in the last week says NEW! Press and hold one to say it wasn't real (a
+//  GPS jump): the run stays, but stops counting for that distance.
 //
 
 import SwiftUI
@@ -41,6 +42,17 @@ struct RecordsPanel: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            Haptics.tap()
+                            journal.ignoreRecord(record.distance, in: record.entryID)
+                        } label: {
+                            Label("Not a Real Record", systemImage: "xmark.circle")
+                        }
+                    }
+                    .accessibilityAction(named: "Not a real record") {
+                        journal.ignoreRecord(record.distance, in: record.entryID)
+                    }
                     .accessibilityLabel("\(record.distance.name.capitalized) record, \(PaceMath.time(record.seconds)), \(Format.dayMonth(record.date).capitalized)")
                 }
             }

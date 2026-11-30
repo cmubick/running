@@ -202,3 +202,46 @@ struct DateYearTests {
         #expect(Format.dayMonth(lastYear, now: now, calendar: calendar) == "MAR 14 2025")
     }
 }
+
+struct BadRecordTests {
+    @Test func aDeletedHealthRunIsNotImportedAgain() {
+        var journal = Journal()
+        let run = HealthRun(id: "abc", start: Date(), durationSeconds: 1800, meters: 5000, source: "Watch")
+        journal.merge([run])
+        journal.delete(journal.entries[0].id)
+        #expect(journal.merge([run]) == 0)
+        #expect(journal.entries.isEmpty)
+    }
+
+    @Test func aRecordMarkedNotRealStopsCounting() {
+        var journal = Journal()
+        var entry = JournalEntry(date: Date(), distanceMeters: 10000, durationSeconds: 3000)
+        entry.bestEfforts = ["mile": 400]
+        journal.save(entry)
+        #expect(journal.personalRecords().contains { $0.distance == .mile })
+        journal.ignoreRecord(.mile, in: entry.id)
+        #expect(!journal.personalRecords().contains { $0.distance == .mile })
+        #expect(journal.personalRecords().contains { $0.distance == .tenK })
+    }
+
+    @Test func aGPSJumpDoesNotMakeAFastMile() {
+        // 8-minute miles (3.35 m/s), sampled every 10 s, with a 500 m jump at 5 minutes.
+        var samples: [TimedValue] = []
+        var meters = 0.0
+        for i in 0...360 {
+            samples.append(TimedValue(t: Double(i * 10), v: meters))
+            meters += 33.5 + (i == 30 ? 500 : 0)
+        }
+        let raw = RunAnalysis.bestEffort(meters: Units.metersPerMile, in: samples) ?? 0
+        let best = RunAnalysis.bestEffort(meters: Units.metersPerMile, in: RunAnalysis.despiked(samples)) ?? 0
+        #expect(raw < 340)
+        #expect(best > 450)
+        #expect(!RecordDistance.mile.isPossible(200))
+    }
+
+    @Test func olderJournalFilesStillLoad() throws {
+        let json = #"{"entries":[],"version":1}"#.data(using: .utf8)!
+        let journal = try JSONDecoder().decode(Journal.self, from: json)
+        #expect(journal.deletedHealthIDs == nil)
+    }
+}

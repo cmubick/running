@@ -37,6 +37,8 @@ struct JournalScreen: View {
     @State private var showAllPinned = false
     /// Shown only when you're more than three screens down; closer, you can just scroll.
     @State private var farDown = false
+    /// Briefly true to stop the list coasting before scrolling to the top.
+    @State private var holdScroll = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -106,12 +108,20 @@ struct JournalScreen: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .scrollDisabled(holdScroll)
             .modifier(FarDownWatcher(farDown: $farDown))
             .overlay(alignment: .bottomTrailing) {
                 if farDown {
                     Button {
                         app.feedback()
-                        withAnimation { scroller.scrollTo(Self.top, anchor: .top) }
+                        // Stop any momentum first (turning scrolling off for a
+                        // moment does it), or the list keeps coasting after the jump.
+                        holdScroll = true
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(30))
+                            holdScroll = false
+                            withAnimation { scroller.scrollTo(Self.top, anchor: .top) }
+                        }
                     } label: {
                         PixelText("▲ TOP", scale: 2)
                     }

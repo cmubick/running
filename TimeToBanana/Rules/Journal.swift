@@ -95,6 +95,9 @@ nonisolated struct JournalEntry: Codable, Equatable, Identifiable, Sendable {
     /// The fastest mile, 5K and so on inside this run, from Health's detailed
     /// data: record distance raw value to seconds.
     var bestEfforts: [String: Double]?
+    /// Records (record distance raw values) the runner said weren't real, like a
+    /// GPS jump. The run stays; it just doesn't count for those.
+    var ignoredRecords: [String]?
 
     var isRace: Bool { race != nil }
 
@@ -125,6 +128,9 @@ nonisolated struct Journal: Codable, Equatable, Sendable {
     var entries: [JournalEntry] = []
     /// The file's format, for changes later.
     var version = 1
+    /// Health workouts the runner deleted, so syncing doesn't bring them back.
+    /// Optional so older files still load.
+    var deletedHealthIDs: [String]?
 
     static let pinnedShown = 3
 
@@ -157,8 +163,23 @@ nonisolated struct Journal: Codable, Equatable, Sendable {
         }
     }
 
+    /// Removes an entry. A run from Health is remembered as deleted so the next
+    /// sync doesn't add it again.
     mutating func delete(_ id: UUID) {
+        if let healthID = entries.first(where: { $0.id == id })?.healthID {
+            var deleted = deletedHealthIDs ?? []
+            if !deleted.contains(healthID) { deleted.append(healthID) }
+            deletedHealthIDs = deleted
+        }
         entries.removeAll { $0.id == id }
+    }
+
+    /// Stops a run counting for a record, without deleting it.
+    mutating func ignoreRecord(_ distance: RecordDistance, in id: UUID) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        var ignored = entries[index].ignoredRecords ?? []
+        if !ignored.contains(distance.rawValue) { ignored.append(distance.rawValue) }
+        entries[index].ignoredRecords = ignored
     }
 
     /// "12 DAYS TO GO", "TOMORROW!", "RACE DAY!", or "HOW DID IT GO?" once it's passed.
@@ -270,7 +291,8 @@ extension Journal {
     @discardableResult
     nonisolated mutating func merge(_ runs: [HealthRun], calendar: Calendar = .current) -> Int {
         var added = 0
-        for run in runs {
+        let deleted = Set(deletedHealthIDs ?? [])
+        for run in runs where !deleted.contains(run.id) {
             if let index = entries.firstIndex(where: { $0.healthID == run.id }) {
                 entries[index].refresh(from: run)
                 continue

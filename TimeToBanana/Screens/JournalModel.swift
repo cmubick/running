@@ -99,6 +99,12 @@ final class JournalModel {
         write()
     }
 
+    /// "Not a real record": the run stays, but doesn't count for that distance.
+    func ignoreRecord(_ distance: RecordDistance, in id: UUID) {
+        journal.ignoreRecord(distance, in: id)
+        write()
+    }
+
     func entry(_ id: UUID) -> JournalEntry? {
         journal.entries.first { $0.id == id }
     }

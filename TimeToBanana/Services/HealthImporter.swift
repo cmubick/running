@@ -145,6 +145,14 @@ final class HealthImporter {
     /// Runs imported before the app kept full details: fetch them now, once each.
     private func backfillDetails() async {
         guard let journal else { return }
+        // Best efforts worked out again from saved details, so a smarter analysis
+        // (like ignoring GPS jumps) reaches runs already imported.
+        for id in journal.journal.entries.compactMap(\.healthID) {
+            guard let saved = RunDetailsFile.load(id), (saved.formatVersion ?? 0) >= RunDetails.currentFormat else { continue }
+            let efforts = RunAnalysis.bestEfforts(saved)
+            let stored = journal.journal.entries.first { $0.healthID == id }?.bestEffortTimes ?? [:]
+            if efforts != stored { journal.setBestEfforts(efforts, forHealthID: id) }
+        }
         // Missing, or saved by an older version of the importer.
         let missing = journal.journal.entries.compactMap(\.healthID).filter { id in
             (RunDetailsFile.load(id)?.formatVersion ?? 0) < RunDetails.currentFormat

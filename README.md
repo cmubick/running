@@ -120,7 +120,12 @@ nearby make a main street, and towers need solid buildings over a wide area too
 `Rules/Journal.swift`: runs and races in one JSON file
 (`Application Support/journal.json`), upcoming races pinned soonest first,
 countdowns, results, goals, and the optional Time to Banana. **Never rename a
-saved field.** Dates show the year only when it isn't this year. A ▲ TOP
+saved field.** Deleting a run from Health remembers its ID
+(`deletedHealthIDs`) so sync doesn't bring it back. Pressing and holding a
+personal record marks it not real (`ignoredRecords` on the entry). Best
+efforts skip GPS jumps (`RunAnalysis.despiked`, capped at 9 m/s) and anything
+faster than the world record, and are worked out again from saved details on
+each sync. Dates show the year only when it isn't this year. A ▲ TOP
 button appears once the list is more than three screens down (iOS 18+; it
 needs scroll geometry).
 
