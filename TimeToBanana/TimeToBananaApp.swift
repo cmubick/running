@@ -12,6 +12,7 @@ import SwiftUI
 struct TimeToBananaApp: App {
     @State private var model = AppModel()
     @State private var wear = WearModel()
+    @State private var journal = JournalModel()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -23,6 +24,7 @@ struct TimeToBananaApp: App {
             RootView()
                 .environment(model)
                 .environment(wear)
+                .environment(journal)
                 .preferredColorScheme(.dark)
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
