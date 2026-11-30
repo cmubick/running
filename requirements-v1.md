@@ -467,6 +467,12 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   wide area; fields, fences, hay and a barn in the open. The HUD
   shows distance, time, pace, heart rate and the kind of place. About 30
   seconds a run, with play, pause and a scrubber.
+- **Replay music:** with sound on, an 8-bit pop punk song plays, written in
+  code like Skate's level music. Two songs each for short, medium and long
+  runs and races, taken in turn and in a new key each time round, so replays
+  in a row differ. Short runs get the fastest songs; long runs lift a key for
+  the last chorus; races open with a fanfare and lift into the last chorus. A coin ding marks every mile or km flag. A SOUND button in the
+  replay flips the app's sound setting.
 - **How the scenery is chosen, privately:** from the colors of Apple's map
   around each point (green parks, blue water, gray buildings, white streets),
   worked out on the phone. The only thing sent anywhere is the map area,
