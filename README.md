@@ -37,6 +37,55 @@ Configuration** points at `TimeToBananaTests/TimeToBanana.storekit`, a local
 test store, so the tip jar works from Xcode before App Store Connect has the
 products.
 
+**Debug launch arguments** (Run > Arguments in the scheme, or after the bundle
+ID in `xcrun simctl launch`). They only work in debug builds:
+
+- `-gallery YES` shows every picture in the app on one page (`-gallerySkip 1`
+  or `2` starts at the dogs or the icons).
+- `-fakeWeather rain` uses made-up weather instead of WeatherKit: `clear`,
+  `hot`, `cold`, `snow`, `rain`, `wind`, `night` or `fog`.
+- `-sampleJournal YES` fills the journal with sample runs and races (not saved
+  unless you edit one).
+
+**WeatherKit** needs the capability on the App ID before real forecasts work:
+enable WeatherKit under both App Services and Capabilities for
+`com.tuesdaygames.timetobanana` in Certificates, Identifiers & Profiles, then
+rebuild. Until then the Wear tab says it can't get the weather (use
+`-fakeWeather` meanwhile).
+
+---
+
+## The tools
+
+### What to Wear
+
+`Rules/OutfitPicker.swift` follows requirements 3.5: feels like, plus the
+runner's hot/cold offset (±5 or ±10 °F) and the run type (+5 for workouts and
+races), looked up in the outfit table, then the runner's own lines (shorts down
+to, gloves from, default hat, tights or pants), then rain, wind, sun, dark and
+heat. Every number is in `Rules/Tuning.swift`, and every row has a test.
+`Rules/Weather.swift` holds the weather model and `ForecastRouter`, which picks
+a source by how far out the date is: WeatherKit (`Services/WeatherKitSource.swift`)
+for 10 days, then long-range and typical-weather sources, which are protocols
+with nothing behind them yet (open questions 13 and 14). Past 10 days the tab
+says there's no forecast yet. Forecasts are kept 30 minutes per place and hour,
+and the last one is saved so the tab opens offline.
+
+### Pace Calculator
+
+`Rules/PaceMath.swift`: one input in ten kinds, every conversion, and race
+estimates, even pace by default or Riegel's formula (`T2 = T1 x (D2/D1)^k`)
+for race-time inputs with "longer is slower" on. k comes from experience
+(1.08 / 1.06 / 1.05) unless the runner moves the slider. Tested against the
+requirements' 22:00 5K example.
+
+### Run Journal
+
+`Rules/Journal.swift`: runs and races in one JSON file
+(`Application Support/journal.json`), upcoming races pinned soonest first,
+countdowns, results, goals, and the optional Time to Banana. **Never rename a
+saved field.**
+
 ---
 
 ## Layout
@@ -50,16 +99,33 @@ TimeToBanana/
     Settings.swift        everything on the ME screen, saved as JSON in UserDefaults
     Units.swift           °F/°C and miles/km, defaulting from the phone's region
     ColorChoice.swift     Skate's clothing colors
+    Clothing.swift        the clothing catalog and Outfit
+    Runner.swift          the avatar's look, the ten dogs
+    Weather.swift         the weather model, ForecastRouter and its source protocols
+    Tuning.swift          every outfit and forecast number
+    OutfitPicker.swift    what to wear, and why
+    PaceMath.swift        the pace calculator
+    Journal.swift         runs, races and the journal file
+    SavedPlaces.swift     recent and starred places
+    Format.swift          words and numbers for the screens
+  Services/               WeatherKit and location
   UI/                     drawing and feel
     PixelArt.swift        Skate's palette, PixelCanvas and PixelSprite
     PixelFont.swift       the full pixel font (see below)
     PixelViews.swift      PixelImage, PixelText, pixel buttons and panels
     LogoArt.swift         the TTB banana
     TabIcons.swift        WEAR, PACE and JOURNAL icons
+    RunnerArt.swift       the runner avatar, layered clothes, poses
+    DogArt.swift          the ten running buddies
+    ClothingIcons.swift   a 12x12 icon for every item
+    SkyArt.swift          weather skies
+    MiscArt.swift         weather icons, thermometer, faces, trophy
     Sounds.swift          8-bit sound effects, made in code; off by default
     Haptics.swift         light taps
     Store.swift           the tip jar (StoreKit 2)
-  Screens/                WEAR, PACE, JOURNAL and ME
+  Screens/                WEAR, PACE, JOURNAL and ME, their models and sheets
+docs/                     support and privacy pages (GitHub Pages)
+AppStore/listing.md       draft listing, privacy answers, tip products
 TimeToBananaTests/        Swift Testing tests, and the local StoreKit file
 AppStore/icon/            make_icon.swift draws the app icon
 ```
@@ -86,6 +152,19 @@ descenders.
 the font doesn't have (emoji, other scripts) is drawn in the system font at a
 matching size, never as `?`. Larger accessibility text sizes step the pixels up
 one point.
+
+### The runner and buddies
+
+`RunnerArt` draws the runner from the front with a body template whose letters
+name body parts (head, shoulders, upper arm, shin and so on). Each clothing
+item says which parts it covers, in the user's color for that slot, so every
+mix of items draws from one set of templates. Hair (seven styles, the ponytail
+swings) and hats are small templates over the head; zips, puffy stripes,
+sunglasses, the reflective vest, a race bib and a sweat drop go on last, then a
+one-pixel outline. Poses: standing and two jogging strides.
+
+`DogArt` has the ten buddies side on, two trotting frames, a bandana, and a coat
+or yellow raincoat that recolors the fur over the body.
 
 ### The logo and app icon
 
