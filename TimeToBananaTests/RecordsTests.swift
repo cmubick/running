@@ -123,6 +123,45 @@ struct RunAnalysisTests {
         #expect(records.first { $0.distance == .tenK }?.seconds == 2940)
     }
 
+    /// Chris's 5K: the phone and the watch both wrote distance, so the samples added
+    /// up to 5.6 miles. The workout's own total (3.2 miles) wins, splits are real
+    /// miles, and the best 5K is the whole run, not a too-fast fake.
+    @Test func doubledSamplesDontStretchTheRun() {
+        let total = Units.metersPerMile * 3.2
+        // Samples that add up to 1.75 times the real distance, evenly over 26 minutes.
+        let series = (0...156).map { TimedValue(t: Double($0) * 10, v: Double($0) / 156 * total * 1.75) }
+        var run = RunDetails(healthID: "h", start: Date(timeIntervalSince1970: 1_796_000_000), durationSeconds: 1560,
+                             source: "Watch", distance: RunAnalysis.normalized(series, toTotal: total))
+        run.workoutMeters = total
+        #expect(abs(run.totalMeters - total) < 0.01)
+        #expect(abs((run.distance.last?.v ?? 0) - total) < 0.01)
+        let splits = RunAnalysis.splits(run, unit: .miles)
+        #expect(splits.count == 4)
+        #expect(splits.prefix(3).allSatisfy { abs($0.meters - Units.metersPerMile) < 0.01 })
+        let five = RunAnalysis.bestEffort(meters: 5000, in: run.distance)!
+        #expect(abs(five - 1560 * 5000 / total) < 1)
+    }
+
+    @Test func watchSegmentsKeepTheirRealLengths() {
+        let total = 5000.0
+        let series = (0...100).map { TimedValue(t: Double($0) * 15, v: Double($0) * 50) }
+        var run = RunDetails(healthID: "h", start: Date(), durationSeconds: 1500, source: "Watch", distance: series)
+        run.workoutMeters = total
+        // Six segments, including short ones from an accidental tap.
+        run.segments = [(0, 300), (300, 310), (310, 600), (600, 900), (900, 905), (905, 1500)].map {
+            RunSegment(start: $0.0, end: $0.1, kind: "segment")
+        }
+        let lengths = RunAnalysis.segmentDistances(run).map { Int($0.meters.rounded()) }
+        #expect(lengths == [1000, 33, 967, 1000, 17, 1983])
+        #expect(RunAnalysis.splits(run, unit: .miles).count == 4)
+    }
+
+    @Test func normalizingLeavesAGoodStreamAlone() {
+        let series = [TimedValue(t: 0, v: 0), TimedValue(t: 100, v: 1000)]
+        #expect(RunAnalysis.normalized(series, toTotal: 1005) == series)
+        #expect(RunAnalysis.normalized(series, toTotal: nil) == series)
+    }
+
     @Test func elevationGainIgnoresWiggles() {
         let points = [100.0, 101, 100, 105, 104, 110, 108].enumerated().map {
             RoutePoint(t: Double($0.offset), latitude: 0, longitude: 0, altitude: $0.element)

@@ -51,6 +51,7 @@ struct RunPage: View {
                         numbers(entry, details)
                         efforts(details)
                         splits(details)
+                        segments(details)
                         charts(details)
                         form(details)
                         rawData(details)
@@ -203,6 +204,30 @@ struct RunPage: View {
                         }
                         if details.heartRate.isEmpty == false {
                             PixelText("NUMBERS ON THE RIGHT: AVERAGE HEART RATE", scale: 1, color: Palette.lightGrey)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Segments or laps marked on the watch during the run, with their real lengths.
+    @ViewBuilder private func segments(_ details: RunDetails) -> some View {
+        let segments = RunAnalysis.segmentDistances(details)
+        if !segments.isEmpty {
+            PixelPanel {
+                VStack(alignment: .leading, spacing: 6) {
+                    PixelText("WATCH SEGMENTS", scale: 2, color: Palette.banana)
+                    PixelText("THE ONES YOU MARKED ON YOUR WATCH", scale: 1, color: Palette.lightGrey)
+                    ForEach(Array(segments.enumerated()), id: \.offset) { index, item in
+                        let seconds = item.segment.end - item.segment.start
+                        HStack {
+                            PixelText("\(index + 1)", scale: 2, color: Palette.lightGrey)
+                                .frame(width: 30, alignment: .leading)
+                            PixelText(JournalFormat.distance(item.meters, unit), scale: 2)
+                            Spacer()
+                            PixelText(PaceMath.time(seconds) + (item.meters > 10
+                                ? " · " + JournalFormat.pace(seconds / (item.meters / unit.meters), unit) : ""), scale: 2)
                         }
                     }
                 }

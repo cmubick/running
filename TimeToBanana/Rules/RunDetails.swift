@@ -53,8 +53,25 @@ nonisolated struct RunDetails: Codable, Equatable, Sendable {
     var activeEnergyKilocalories: Double?
     /// Everything in the workout's metadata, as text (indoor, weather, elevation...).
     var metadata: [String: String] = [:]
+    /// The workout's own total distance. The distance stream is scaled to it, so
+    /// extra samples (say, from the phone as well as the watch) can't inflate a run.
+    var workoutMeters: Double?
+    /// Segments and laps the runner marked on the watch, as they were (not miles).
+    var segments: [RunSegment] = []
+    /// Bumped when the importer changes what it saves, so older files are fetched again.
+    var formatVersion: Int?
 
-    var totalMeters: Double { distance.last?.v ?? 0 }
+    static let currentFormat = 2
+
+    var totalMeters: Double { workoutMeters ?? distance.last?.v ?? 0 }
+}
+
+/// A segment or lap marked on the watch: seconds from the start.
+nonisolated struct RunSegment: Codable, Equatable, Sendable {
+    var start: Double
+    var end: Double
+    /// "segment" or "lap".
+    var kind: String
 }
 
 /// One split: a mile or a kilometer.
@@ -71,6 +88,25 @@ nonisolated struct Split: Equatable, Sendable {
 }
 
 nonisolated enum RunAnalysis {
+    /// A distance stream scaled so it ends at the workout's own total. If the
+    /// samples added up to much more or less (two devices both counting, or gaps),
+    /// the shape is kept but the length is the workout's.
+    static func normalized(_ distance: [TimedValue], toTotal total: Double?) -> [TimedValue] {
+        guard let total, total > 0, let last = distance.last?.v, last > 0,
+              abs(last - total) / total > 0.01 else { return distance }
+        let scale = total / last
+        return distance.map { TimedValue(t: $0.t, v: $0.v * scale) }
+    }
+
+    /// The distance covered in each watch segment.
+    static func segmentDistances(_ details: RunDetails) -> [(segment: RunSegment, meters: Double)] {
+        details.segments.compactMap { segment in
+            guard let a = value(at: segment.start, in: details.distance),
+                  let b = value(at: segment.end, in: details.distance) else { return nil }
+            return (segment, max(0, b - a))
+        }
+    }
+
     /// The time at which the run reached `meters`, interpolating between samples.
     static func time(at meters: Double, in distance: [TimedValue]) -> Double? {
         guard let last = distance.last, meters <= last.v else { return nil }

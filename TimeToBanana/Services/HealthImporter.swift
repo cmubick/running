@@ -145,7 +145,10 @@ final class HealthImporter {
     /// Runs imported before the app kept full details: fetch them now, once each.
     private func backfillDetails() async {
         guard let journal else { return }
-        let missing = journal.journal.entries.compactMap(\.healthID).filter { !RunDetailsFile.exists($0) }
+        // Missing, or saved by an older version of the importer.
+        let missing = journal.journal.entries.compactMap(\.healthID).filter { id in
+            (RunDetailsFile.load(id)?.formatVersion ?? 0) < RunDetails.currentFormat
+        }
         for id in missing {
             guard let uuid = UUID(uuidString: id), let workout = await workout(uuid),
                   let details = await details(for: workout) else { continue }
@@ -181,11 +184,22 @@ final class HealthImporter {
             total += sample.quantity.doubleValue(for: .meter())
             details.distance.append(TimedValue(t: offset(sample.endDate), v: total))
         }
-        if distanceSamples.isEmpty, let meters = workout.statistics(for: HKQuantityType(.distanceWalkingRunning))?
-            .sumQuantity()?.doubleValue(for: .meter()) {
+        let workoutMeters = workout.statistics(for: HKQuantityType(.distanceWalkingRunning))?
+            .sumQuantity()?.doubleValue(for: .meter())
+        details.workoutMeters = workoutMeters
+        if distanceSamples.isEmpty, let workoutMeters {
             // Only a total: a straight line, so splits are even and only whole-run records count.
-            details.distance.append(TimedValue(t: workout.duration, v: meters))
+            details.distance.append(TimedValue(t: workout.duration, v: workoutMeters))
         }
+        // The workout's total wins: the samples can't make the run longer than it was.
+        details.distance = RunAnalysis.normalized(details.distance, toTotal: workoutMeters)
+        // Segments and laps the runner marked on the watch, kept as they were.
+        details.segments = (workout.workoutEvents ?? []).compactMap { event in
+            guard event.type == .segment || event.type == .lap else { return nil }
+            return RunSegment(start: offset(event.dateInterval.start), end: offset(event.dateInterval.end),
+                              kind: event.type == .lap ? "lap" : "segment")
+        }
+        details.formatVersion = RunDetails.currentFormat
 
         func series(_ identifier: HKQuantityTypeIdentifier, unit: HKUnit, perMinute: Bool = false) async -> [TimedValue] {
             await quantitySamples(identifier, for: workout).map { sample in
@@ -219,9 +233,30 @@ final class HealthImporter {
     }
 
     /// Samples of one type recorded during the workout, oldest first.
+    /// Samples recorded with the workout. First the ones attached to it (Apple
+    /// Watch and most apps), else ones from the app that recorded it during the run,
+    /// and only then anything during the run. Never samples from every device at
+    /// once: a phone and a watch both counting the same run would double it.
     private func quantitySamples(_ identifier: HKQuantityTypeIdentifier, for workout: HKWorkout) async -> [HKQuantitySample] {
-        let predicate = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate,
-                                                    options: .strictStartDate)
+        let during = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate,
+                                                 options: .strictStartDate)
+        let attempts: [NSPredicate] = [
+            HKQuery.predicateForObjects(from: workout),
+            NSCompoundPredicate(andPredicateWithSubpredicates: [
+                during, HKQuery.predicateForObjects(from: [workout.sourceRevision.source]),
+            ]),
+        ]
+        for predicate in attempts {
+            let samples = await quantitySamples(identifier, matching: predicate)
+            if !samples.isEmpty { return samples }
+        }
+        // Last resort: everything during the run, from one device only (the first seen).
+        let all = await quantitySamples(identifier, matching: during)
+        guard let source = all.first?.sourceRevision.source else { return [] }
+        return all.filter { $0.sourceRevision.source == source }
+    }
+
+    private func quantitySamples(_ identifier: HKQuantityTypeIdentifier, matching predicate: NSPredicate) async -> [HKQuantitySample] {
         let sort = [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: HKQuantityType(identifier), predicate: predicate,
