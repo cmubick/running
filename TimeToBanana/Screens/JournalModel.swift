@@ -48,6 +48,12 @@ final class JournalModel {
         journal.save(JournalEntry(date: day(-20, 8), feeling: 4,
                                   race: RaceInfo(name: "Shamrock Run", distance: .tenK, goalSeconds: 2700,
                                                  result: result)))
+        // A year of older runs, so the list is long and crosses into last year.
+        for week in 4...60 {
+            journal.save(JournalEntry(date: day(-week * 7, 6), title: week % 4 == 0 ? "Long run" : "Easy miles",
+                                      distanceMeters: Units.metersPerMile * Double(week % 4 == 0 ? 10 : 4),
+                                      durationSeconds: week % 4 == 0 ? 5700 : 2280, feeling: 3))
+        }
         return journal
     }
     #endif

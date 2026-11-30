@@ -35,16 +35,20 @@ struct JournalScreen: View {
     @State private var sheet: JournalSheet?
     @State private var deleting: JournalEntry?
     @State private var showAllPinned = false
+    /// Shown only when you're more than three screens down; closer, you can just scroll.
+    @State private var farDown = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "JOURNAL")
+            ScrollViewReader { scroller in
             List {
                 Group {
                     HStack(spacing: 8) {
                         addButton("+ RUN") { sheet = .newRun }
                         addButton("+ RACE") { sheet = .newRace }
                     }
+                    .id(Self.top)
                     if HealthImporter.isAvailable && (!app.settings.healthImport || journal.journal.entries.isEmpty) {
                         HealthPanel(compact: true)
                     }
@@ -102,6 +106,23 @@ struct JournalScreen: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .modifier(FarDownWatcher(farDown: $farDown))
+            .overlay(alignment: .bottomTrailing) {
+                if farDown {
+                    Button {
+                        app.feedback()
+                        withAnimation { scroller.scrollTo(Self.top, anchor: .top) }
+                    } label: {
+                        PixelText("▲ TOP", scale: 2)
+                    }
+                    .buttonStyle(PixelButtonStyle())
+                    .accessibilityLabel("Scroll to top")
+                    .padding(16)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: farDown)
+            }
         }
         .sheet(item: $sheet) { which in
             switch which {
@@ -162,6 +183,28 @@ struct JournalScreen: View {
             Sounds.shared.play(.raceDay)
         } else {
             Sounds.shared.play(.countdown)
+        }
+    }
+}
+
+private extension JournalScreen {
+    static let top = "journalTop"
+}
+
+/// Sets `farDown` when the list is scrolled more than three screen heights from
+/// the top. Needs iOS 18's scroll geometry; on iOS 17 the button never shows.
+private struct FarDownWatcher: ViewModifier {
+    @Binding var farDown: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > geometry.containerSize.height * 3
+            } action: { _, far in
+                farDown = far
+            }
+        } else {
+            content
         }
     }
 }

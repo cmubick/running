@@ -44,8 +44,8 @@ ID in `xcrun simctl launch`). They only work in debug builds:
   or `2` starts at the dogs or the icons).
 - `-fakeWeather rain` uses made-up weather instead of WeatherKit: `clear`,
   `hot`, `cold`, `snow`, `rain`, `wind`, `night` or `fog`.
-- `-sampleJournal YES` fills the journal with sample runs and races (not saved
-  unless you edit one).
+- `-sampleJournal YES` fills the journal with sample runs and races, including
+  a year of weekly runs for testing a long list (not saved unless you edit one).
 
 **WeatherKit** needs the capability on the App ID before real forecasts work:
 enable WeatherKit under both App Services and Capabilities for
@@ -118,7 +118,9 @@ nearby make a main street, and towers need solid buildings over a wide area too
 `Rules/Journal.swift`: runs and races in one JSON file
 (`Application Support/journal.json`), upcoming races pinned soonest first,
 countdowns, results, goals, and the optional Time to Banana. **Never rename a
-saved field.**
+saved field.** Dates show the year only when it isn't this year. A ▲ TOP
+button appears once the list is more than three screens down (iOS 18+; it
+needs scroll geometry).
 
 ---
 
