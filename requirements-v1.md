@@ -454,11 +454,22 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   form numbers, and ALL THE DATA. EDIT opens the usual editor.
 - **Best efforts count as PRs:** the fastest mile, 5K, 10K, half or marathon
   anywhere inside a longer run, from the distance samples, like Strava.
-- **Replay:** an 8-bit side-scroller of the run. The runner and buddy jog over
-  ground shaped by the real elevation, past a flag at each mile or km to the
-  finish line, with a mini map and moving dot, and a HUD of distance, time,
-  pace and heart rate. About 30 seconds for a whole run, with play, pause and a
-  scrubber.
+- **Replay** (redesigned with Chris, 2026-11-30): the 8-bit map fills the
+  screen, the route drawing itself behind a moving dot, the rest of it faint
+  ahead. A side-scroller window at the bottom left shows the runner side on,
+  running right just behind their dog, over ground shaped by the real
+  elevation, past a flag at each mile or km to a checkered finish. The scenery
+  follows where the run went: trees, benches and a fence in a park; a river and
+  railing by the water; tall lit buildings in the city; houses, trees and a
+  picket fence in town; fields, fences, hay and a barn in the open. The HUD
+  shows distance, time, pace, heart rate and the kind of place. About 30
+  seconds a run, with play, pause and a scrubber.
+- **How the scenery is chosen, privately:** from the colors of Apple's map
+  around each point (green parks, blue water, gray buildings, white streets),
+  worked out on the phone. The only thing sent anywhere is the map area,
+  to Apple, the same as any map in the app; the route itself never leaves the
+  phone. OpenStreetMap land-use data (Overpass) would be richer but would mean
+  sending the route to a third party, so it isn't used.
 - **Privacy:** Health data stays on the phone; nothing is collected.
 - **Android:** Health Connect later, the same way.
 

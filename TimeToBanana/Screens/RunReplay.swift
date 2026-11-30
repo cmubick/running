@@ -2,11 +2,13 @@
 //  RunReplay.swift
 //  TimeToBanana
 //
-//  The run played back as an 8-bit side-scroller: the runner and their buddy
-//  jog across ground shaped by the run's real elevation, past a flag at every
-//  mile or kilometer, under a sky that drifts by. A mini map shows the dot
-//  moving along the route, and a HUD shows distance, time, pace and heart rate.
-//  A whole run plays in about 30 seconds; the slider scrubs.
+//  The run played back. The 8-bit map fills the screen, with the route drawing
+//  itself behind a moving dot. In a window at the bottom left, a side-scroller:
+//  the runner, side on, chasing their dog to the right across ground shaped by
+//  the run's real elevation, past scenery for the kind of place it was (park,
+//  river, city, suburb, open fields) and a flag at every mile or kilometer. A
+//  HUD shows distance, time, pace and heart rate. A whole run plays in about 30
+//  seconds; the slider scrubs.
 //
 
 import SwiftUI
@@ -19,19 +21,27 @@ struct RunReplay: View {
     @State private var playing = true
     @State private var lastTick: Date?
     @State private var mapBackground: PixelCanvas?
+    /// What kind of place each route point passed through.
+    @State private var terrain: [Terrain] = []
 
-    /// Real seconds for the whole run.
     private static let playSeconds = 30.0
-    private static let sceneWidth = 120
-    private static let sceneHeight = 64
-    /// Meters of the run across the screen.
-    private static let window = 320.0
+    private static let mapWidth = 120
+    private static let mapHeight = 120
+    private static let sceneWidth = 84
+    private static let sceneHeight = 50
+    /// Meters of the run across the side-scroller.
+    private static let window = 220.0
 
     private var unit: DistanceUnit { app.settings.distanceUnit }
 
+    private var projection: RunArt.Projection? {
+        RunArt.Projection(details.route, width: Self.mapWidth, height: Self.mapHeight, padding: 6)
+    }
+
     var body: some View {
         let elevation = RunAnalysis.elevationByDistance(details)
-        VStack(spacing: 12) {
+        let terrainByDistance = terrainStops()
+        VStack(spacing: 10) {
             HStack {
                 PixelText("REPLAY", scale: 3, color: Palette.banana)
                 Spacer()
@@ -43,20 +53,26 @@ struct RunReplay: View {
             }
             TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !playing)) { timeline in
                 let t = progress * details.durationSeconds
-                let frame = Int(timeline.date.timeIntervalSinceReferenceDate * 8)
+                let frame = Int(timeline.date.timeIntervalSinceReferenceDate * 10)
                 VStack(spacing: 10) {
-                    ZStack(alignment: .topTrailing) {
-                        PixelImage(canvas: scene(at: t, elevation: elevation, frame: frame), scale: 3,
-                                   label: "Your runner, replaying the run")
-                        if !details.route.isEmpty,
-                           let projection = RunArt.Projection(details.route, width: 40, height: 30, padding: 2) {
-                            PixelImage(canvas: miniMap(projection, at: t), scale: 2)
-                                .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 2))
-                                .padding(4)
+                    GeometryReader { geometry in
+                        let mapScale = max(1, Int(geometry.size.width) / Self.mapWidth)
+                        ZStack(alignment: .bottomLeading) {
+                            if let projection {
+                                PixelImage(canvas: map(projection, at: t), scale: mapScale, label: "Map of the run")
+                            } else {
+                                Color.clear
+                            }
+                            PixelImage(canvas: scene(at: t, elevation: elevation, terrain: terrainByDistance, frame: frame),
+                                       scale: 2, label: "Your runner and buddy, replaying the run")
+                                .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
+                                .padding(6)
                         }
+                        .frame(width: geometry.size.width, height: CGFloat(Self.mapHeight * mapScale), alignment: .topLeading)
                     }
+                    .aspectRatio(CGFloat(Self.mapWidth) / CGFloat(Self.mapHeight), contentMode: .fit)
                     .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
-                    hud(at: t)
+                    hud(at: t, terrain: terrain(at: RunAnalysis.value(at: t, in: details.distance) ?? 0, in: terrainByDistance))
                 }
                 .onChange(of: timeline.date) { _, now in advance(to: now) }
             }
@@ -76,14 +92,15 @@ struct RunReplay: View {
                 .tint(Palette.banana.color)
                 .accessibilityLabel("Replay position")
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
         .padding(16)
         .background(Palette.night.color.ignoresSafeArea())
         .task {
-            guard !details.route.isEmpty,
-                  let projection = RunArt.Projection(details.route, width: 40, height: 30, padding: 2) else { return }
-            mapBackground = await RunArt.mapBackground(projection)
+            guard let projection, !details.route.isEmpty,
+                  let snapshot = await RunArt.mapSnapshot(projection, route: details.route) else { return }
+            mapBackground = snapshot.canvas
+            terrain = snapshot.terrain
         }
     }
 
@@ -98,82 +115,117 @@ struct RunReplay: View {
         }
     }
 
-    // MARK: The scene
+    // MARK: Terrain
 
-    private func scene(at t: Double, elevation: [TimedValue], frame: Int) -> PixelCanvas {
-        let width = Self.sceneWidth, height = Self.sceneHeight
-        let here = RunAnalysis.value(at: t, in: details.distance) ?? 0
-        var canvas = SkyArt.canvas(SkyLook(cover: .partly), width: width, height: height, frame: Int(here / 3))
-        // The ground: elevation across the window, scaled so the run's whole climb fits.
-        let altitudes = elevation.map(\.v)
-        let low = altitudes.min() ?? 0, high = altitudes.max() ?? 0
-        let range = max(high - low, 20)
-        let metersPerPixel = Self.window / Double(width)
-        let runnerX = width / 3
-        func groundHeight(atMeters meters: Double) -> Int {
-            let altitude = RunAnalysis.value(at: meters, in: elevation) ?? low
-            return 6 + Int(((altitude - low) / range * 18).rounded())
+    /// Each route point's terrain at the distance run by then.
+    private func terrainStops() -> [(meters: Double, terrain: Terrain)] {
+        guard terrain.count == details.route.count else { return [] }
+        return zip(details.route, terrain).compactMap { point, kind in
+            RunAnalysis.value(at: point.t, in: details.distance).map { ($0, kind) }
         }
-        for x in 0..<width {
-            let meters = here + Double(x - runnerX) * metersPerPixel
-            let top = groundHeight(atMeters: meters)
-            canvas.fill(x: x, y: 0, width: 1, height: top, PixelColor(0xA88858))
-            canvas.fill(x: x, y: top - 2, width: 1, height: 2, Palette.green)
-            if Int(meters / 4) % 9 == 0 { canvas.set(x, top - 4, PixelColor(0x7C5C34)) }
-        }
-        // A flag at every mile or kilometer.
-        let firstMarker = (Int((here - Double(runnerX) * metersPerPixel) / unit.meters) + 1)
-        for marker in max(1, firstMarker)...max(1, firstMarker + 2) {
-            let meters = Double(marker) * unit.meters
-            guard meters <= details.totalMeters else { continue }
-            let x = runnerX + Int(((meters - here) / metersPerPixel).rounded())
-            guard x >= 0, x < width else { continue }
-            let base = groundHeight(atMeters: meters)
-            canvas.fill(x: x, y: base, width: 1, height: 14, Palette.white)
-            canvas.fill(x: x + 1, y: base + 9, width: 6, height: 5, Palette.red)
-            PixelFont.draw("\(marker)", into: &canvas, x: x + 1, y: base + 7, color: Palette.white)
-        }
-        // The finish line.
-        let finishX = runnerX + Int(((details.totalMeters - here) / metersPerPixel).rounded())
-        if finishX >= 0 && finishX < width - 2 {
-            let base = groundHeight(atMeters: details.totalMeters)
-            for y in base..<(base + 20) {
-                canvas.set(finishX, y, y % 2 == 0 ? Palette.white : Palette.black)
-                canvas.set(finishX + 1, y, y % 2 == 0 ? Palette.black : Palette.white)
-            }
-        }
-        // The runner and buddy, jogging, side on to the camera as best a front-view sprite can.
-        let done = t >= details.durationSeconds
-        let step = done ? 1 : frame % 4
-        let pose: RunnerPose = step == 0 ? .jogLeft : (step == 2 ? .jogRight : .stand)
-        let runner = RunnerArt.canvas(look: app.look, outfit: Outfit(head: app.settings.defaultHat == .visor ? .visor : .cap),
-                                      pose: pose, frame: frame / 2)
-        let groundUnder = groundHeight(atMeters: here)
-        canvas.draw(runner, x: runnerX - runner.width / 2, y: groundUnder - 1 + (step % 2 == 0 ? 1 : 0))
-        if let buddy = app.look.buddy {
-            let dog = DogArt.canvas(buddy, bandana: app.look.bandana, frame: done ? 0 : frame)
-            canvas.draw(dog, x: runnerX + runner.width / 2 + 1, y: groundHeight(atMeters: here + 12) - 1)
-        }
-        return canvas
     }
 
-    private func miniMap(_ projection: RunArt.Projection, at t: Double) -> PixelCanvas {
+    private func terrain(at meters: Double, in stops: [(meters: Double, terrain: Terrain)]) -> Terrain {
+        guard !stops.isEmpty else { return .park }
+        var low = 0, high = stops.count - 1
+        while high - low > 1 {
+            let mid = (low + high) / 2
+            if stops[mid].meters <= meters { low = mid } else { high = mid }
+        }
+        return stops[meters >= stops[high].meters ? high : low].terrain
+    }
+
+    // MARK: The map
+
+    private func map(_ projection: RunArt.Projection, at t: Double) -> PixelCanvas {
         let progress = details.durationSeconds > 0 ? t / details.durationSeconds : 0
         var canvas = RunArt.map(details.route, projection: projection, background: mapBackground, upTo: progress)
-        // The dot: where the runner is now.
+        // The rest of the route, faint, so you can see where it's going.
+        let points = details.route.map { projection.pixel($0.latitude, $0.longitude) }
+        let shown = Int(Double(points.count) * progress)
+        for index in stride(from: shown, to: points.count, by: 3) {
+            canvas.set(points[index].0, points[index].1, Palette.white)
+        }
+        // The dot: where the runner is now, blinking.
         if let point = details.route.last(where: { $0.t <= t }) ?? details.route.first {
             let (x, y) = projection.pixel(point.latitude, point.longitude)
+            canvas.fill(x: x - 2, y: y - 2, width: 5, height: 5, Palette.black)
             canvas.fill(x: x - 1, y: y - 1, width: 3, height: 3, Palette.red)
             canvas.set(x, y, Palette.white)
         }
         return canvas
     }
 
+    // MARK: The side-scroller
+
+    private func scene(at t: Double, elevation: [TimedValue], terrain stops: [(meters: Double, terrain: Terrain)],
+                       frame: Int) -> PixelCanvas {
+        let width = Self.sceneWidth, height = Self.sceneHeight
+        let here = RunAnalysis.value(at: t, in: details.distance) ?? 0
+        let metersPerPixel = Self.window / Double(width)
+        var canvas = SkyArt.canvas(SkyLook(cover: .partly), width: width, height: height, frame: Int(here / 4))
+        let altitudes = elevation.map(\.v)
+        let low = altitudes.min() ?? 0, high = altitudes.max() ?? 0
+        let range = max(high - low, 25)
+        let runnerX = width / 3
+        func meters(atColumn x: Int) -> Double { here + Double(x - runnerX) * metersPerPixel }
+        func groundHeight(atMeters m: Double) -> Int {
+            let altitude = RunAnalysis.value(at: m, in: elevation) ?? low
+            return 4 + Int(((altitude - low) / range * 12).rounded())
+        }
+        // Scenery behind, scrolling at half speed, by the kind of place each column is.
+        let parallax = Int((here / metersPerPixel) / 2)
+        for x in -14..<width {
+            let m = meters(atColumn: max(0, x))
+            SceneryArt.draw(terrain(at: m, in: stops), into: &canvas, x: x, world: x + parallax,
+                            ground: groundHeight(atMeters: m) + 1)
+        }
+        // The ground, shaped by the elevation.
+        for x in 0..<width {
+            let m = meters(atColumn: x)
+            let top = groundHeight(atMeters: m)
+            let colors = SceneryArt.groundColors(terrain(at: m, in: stops))
+            canvas.fill(x: x, y: 0, width: 1, height: top, colors.fill)
+            canvas.fill(x: x, y: top - 1, width: 1, height: 1, colors.top)
+        }
+        // Mile or kilometer flags, and the finish.
+        let firstMarker = Int(max(0, meters(atColumn: 0)) / unit.meters) + 1
+        for marker in firstMarker...(firstMarker + 1) {
+            let m = Double(marker) * unit.meters
+            guard m <= details.totalMeters else { continue }
+            let x = runnerX + Int(((m - here) / metersPerPixel).rounded())
+            guard x >= 0, x < width else { continue }
+            let base = groundHeight(atMeters: m)
+            canvas.fill(x: x, y: base, width: 1, height: 13, Palette.white)
+            canvas.fill(x: x + 1, y: base + 7, width: 7, height: 6, Palette.red)
+            PixelFont.draw("\(marker)", into: &canvas, x: x + 2, y: base + 5, color: Palette.white)
+        }
+        let finishX = runnerX + Int(((details.totalMeters - here) / metersPerPixel).rounded())
+        if finishX >= 0 && finishX < width - 1 {
+            let base = groundHeight(atMeters: details.totalMeters)
+            for y in base..<(base + 18) {
+                canvas.set(finishX, y, y % 2 == 0 ? Palette.white : Palette.black)
+                canvas.set(finishX + 1, y, y % 2 == 0 ? Palette.black : Palette.white)
+            }
+        }
+        // The runner, side on, chasing the dog to the right.
+        let done = t >= details.durationSeconds
+        let runner = RunnerSideArt.canvas(look: app.look,
+                                          outfit: Outfit(head: app.settings.defaultHat == .visor ? .visor : .cap),
+                                          frame: done ? 2 : frame)
+        canvas.draw(runner, x: runnerX - runner.width / 2, y: groundHeight(atMeters: here) - 2)
+        if let buddy = app.look.buddy {
+            let dog = DogArt.canvas(buddy, bandana: app.look.bandana, frame: done ? 0 : frame / 2)
+            let dogX = runnerX + runner.width / 2 - 2
+            canvas.draw(dog, x: dogX, y: groundHeight(atMeters: meters(atColumn: dogX + 8)) - 1)
+        }
+        return canvas
+    }
+
     // MARK: HUD
 
-    private func hud(at t: Double) -> some View {
+    private func hud(at t: Double, terrain: Terrain) -> some View {
         let meters = RunAnalysis.value(at: t, in: details.distance) ?? 0
-        // Pace over the last minute.
         let before = RunAnalysis.value(at: max(0, t - 60), in: details.distance) ?? 0
         let span = min(t, 60)
         let pace = meters - before > 1 ? span / ((meters - before) / unit.meters) : nil
@@ -183,6 +235,7 @@ struct RunReplay: View {
             hudItem("TIME", PaceMath.time(t))
             hudItem("PACE", pace.map { PaceMath.time($0) } ?? "-")
             if let heart { hudItem("HEART", "\(Int(heart.rounded()))") }
+            hudItem("PLACE", terrain.name)
         }
         .padding(8)
         .frame(maxWidth: .infinity)

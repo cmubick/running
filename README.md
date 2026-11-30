@@ -103,7 +103,11 @@ gain and averages; tested. `Rules/Records.swift` finds personal records from
 races, runs near a standard distance, and best efforts. `Screens/RunPage.swift`
 shows it all with an 8-bit map (`UI/RunArt.swift`: an MKMapSnapshotter image
 pixelated into a map palette, route drawn on top) and pixel charts.
-`Screens/RunReplay.swift` is the side-scroller replay. The debug sample run
+`Screens/RunReplay.swift` is the replay: the map big, a side-scroller window
+with `UI/RunnerSideArt.swift` (the runner side on, limbs drawn from a 6-frame
+joint table) and `UI/SceneryArt.swift` (scenery per `Terrain`). Terrain comes
+from `RunArt.mapSnapshot`, which classifies the map's own colors around each
+route point on the phone (no route data leaves the device). The debug sample run
 (`-sampleHealthRun YES`) includes a GPS loop, heart rate and cadence.
 
 ### Run Journal

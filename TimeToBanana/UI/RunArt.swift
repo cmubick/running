@@ -46,9 +46,14 @@ enum RunArt {
 
         /// Pixel, y counting up from the bottom like PixelCanvas.
         func pixel(_ latitude: Double, _ longitude: Double) -> (Int, Int) {
+            let (x, y) = precisePixel(latitude, longitude)
+            return (Int(x.rounded()), Int(y.rounded()))
+        }
+
+        func precisePixel(_ latitude: Double, _ longitude: Double) -> (Double, Double) {
             let x = Double(padding) + (longitude - minLon) / (maxLon - minLon) * Double(width - 2 * padding - 1)
             let y = Double(padding) + (latitude - minLat) / (maxLat - minLat) * Double(height - 2 * padding - 1)
-            return (Int(x.rounded()), Int(y.rounded()))
+            return (x, y)
         }
 
         var region: MKCoordinateRegion {
@@ -64,6 +69,47 @@ enum RunArt {
         PixelColor(0xE8E0D0), PixelColor(0xC8C0B0), PixelColor(0xFCFCFC),   // land and roads
         PixelColor(0xA89C8C), PixelColor(0x8C8474), PixelColor(0xF8D878),   // buildings, highways
     ]
+
+    /// Apple's map of the route's area as a pixel picture, and what kind of place
+    /// each route point passes through. Worked out on the phone from the map's own
+    /// colors (green parks, blue water, gray buildings, white streets), so the
+    /// route itself is never sent anywhere new: Apple only sees the map area, as
+    /// for any map in the app. Nil offline.
+    static func mapSnapshot(_ projection: Projection, route: [RoutePoint]) async -> (canvas: PixelCanvas, terrain: [Terrain])? {
+        let scale = 4
+        let options = MKMapSnapshotter.Options()
+        options.region = projection.region
+        options.size = CGSize(width: projection.width * scale, height: projection.height * scale)
+        options.scale = 1
+        options.pointOfInterestFilter = .excludingAll
+        options.showsBuildings = true
+        options.traitCollection = UITraitCollection(userInterfaceStyle: .light)
+        guard let snapshot = try? await MKMapSnapshotter(options: options).start(),
+              let image = snapshot.image.cgImage,
+              let canvas = pixelate(image, width: projection.width, height: projection.height) else { return nil }
+        // Read the full-size map once to classify around each point.
+        let width = image.width, height = image.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return (canvas, []) }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let sx = Double(width) / Double(projection.width), sy = Double(height) / Double(projection.height)
+        let terrain = route.map { point -> Terrain in
+            let (px, py) = projection.precisePixel(point.latitude, point.longitude)
+            let cx = Int(px * sx), cy = height - 1 - Int(py * sy)
+            var counts = TerrainCounts()
+            let radius = 14
+            for y in stride(from: cy - radius, through: cy + radius, by: 2) where y >= 0 && y < height {
+                for x in stride(from: cx - radius, through: cx + radius, by: 2) where x >= 0 && x < width {
+                    let i = (y * width + x) * 4
+                    counts.add(r: bytes[i], g: bytes[i + 1], b: bytes[i + 2])
+                }
+            }
+            return counts.terrain
+        }
+        return (canvas, Terrain.smoothed(terrain))
+    }
 
     /// Apple's map of the route's area, as a pixel picture. Nil offline.
     static func mapBackground(_ projection: Projection) async -> PixelCanvas? {
@@ -190,5 +236,61 @@ enum RunArt {
             if meters > 1, seconds > 0 { values.append(seconds / (meters / unit.meters)) }
         }
         return values
+    }
+}
+
+/// What kind of place a stretch of the run went through, for the replay's scenery.
+enum Terrain: Equatable {
+    case park, water, city, suburb, open
+
+    var name: String {
+        switch self {
+        case .park: "PARK"
+        case .water: "RIVER"
+        case .city: "CITY"
+        case .suburb: "TOWN"
+        case .open: "OPEN"
+        }
+    }
+
+    /// A single odd reading between two of the same is probably noise.
+    static func smoothed(_ values: [Terrain]) -> [Terrain] {
+        guard values.count > 4 else { return values }
+        var out = values
+        let window = 4
+        for i in values.indices {
+            let from = max(0, i - window), to = min(values.count - 1, i + window)
+            var tally: [Terrain: Int] = [:]
+            for value in values[from...to] { tally[value, default: 0] += 1 }
+            out[i] = tally.max { $0.value < $1.value }?.key ?? values[i]
+        }
+        return out
+    }
+}
+
+extension Terrain: Hashable {}
+
+/// Tallies of map colors around a point.
+struct TerrainCounts {
+    var green = 0, water = 0, building = 0, road = 0, land = 0
+    var total: Int { green + water + building + road + land }
+
+    mutating func add(r: UInt8, g: UInt8, b: UInt8) {
+        let r = Int(r), g = Int(g), b = Int(b)
+        let brightest = max(r, g, b), darkest = min(r, g, b)
+        if b > r + 18 && b >= g { water += 1 }
+        else if g > r + 8 && g > b + 4 { green += 1 }
+        else if darkest > 246 { road += 1 }
+        else if brightest - darkest < 10 && brightest < 238 { building += 1 }
+        else { land += 1 }
+    }
+
+    var terrain: Terrain {
+        let n = Double(max(total, 1))
+        if Double(water) / n > 0.3 { return .water }
+        if Double(green) / n > 0.3 { return .park }
+        if Double(building) / n > 0.28 { return .city }
+        if Double(road) / n > 0.12 || Double(building) / n > 0.08 { return .suburb }
+        return Double(green) / n > 0.12 ? .park : .open
     }
 }

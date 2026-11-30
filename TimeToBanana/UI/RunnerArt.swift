@@ -256,9 +256,8 @@ enum RunnerArt {
 
     // MARK: Drawing
 
-    /// The runner in an outfit, in one pose. `frame` swings the ponytail.
-    static func canvas(look: RunnerLook, outfit: Outfit, pose: RunnerPose = .stand, frame: Int = 0,
-                       mood: RunnerMood = .fine, bib: Bool = false) -> PixelCanvas {
+    /// Which color each body part takes, from the skin out, for any view of the runner.
+    static func partColors(look: RunnerLook, outfit: Outfit, mood: RunnerMood = .fine) -> [Character: PixelColor] {
         let skin = PixelColor(look.skin.hex)
         let skinShade = PixelColor(look.skin.shadeHex)
         let top = PixelColor(look.topColor)
@@ -266,8 +265,6 @@ enum RunnerArt {
         let bottoms = PixelColor(look.bottomsColor)
         let gloves = PixelColor(look.glovesColor)
         let shoes = PixelColor(look.shoesColor)
-        let hatColor = PixelColor(look.hatColor)
-
         // Which color each body part takes, from the skin out.
         var part: [Character: PixelColor] = [
             "H": skin, "r": skin, "e": Palette.black, "m": skinShade, "N": skin, "S": skin, "B": skin,
@@ -304,6 +301,20 @@ enum RunnerArt {
         }
         for key in covered { part[key] = bottoms }
         if outfit.hands != .none { part["P"] = gloves }
+
+        return part
+    }
+
+    /// The runner in an outfit, in one pose. `frame` swings the ponytail.
+    static func canvas(look: RunnerLook, outfit: Outfit, pose: RunnerPose = .stand, frame: Int = 0,
+                       mood: RunnerMood = .fine, bib: Bool = false) -> PixelCanvas {
+        let jacket = PixelColor(look.jacketColor)
+        let bottoms = PixelColor(look.bottomsColor)
+        let gloves = PixelColor(look.glovesColor)
+        let shoes = PixelColor(look.shoesColor)
+        let hatColor = PixelColor(look.hatColor)
+
+        let part = partColors(look: look, outfit: outfit, mood: mood)
 
         let rows = head + body(for: pose)
         var figure = PixelCanvas(width: width, height: headroom + rows.count)
