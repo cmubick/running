@@ -88,6 +88,16 @@ nonisolated struct JournalEntry: Codable, Equatable, Identifiable, Sendable {
     var weather: EntryWeather?
     /// Set for races, the only special kind of entry in v1.
     var race: RaceInfo?
+    /// The Apple Health workout this entry came from, so it isn't imported twice.
+    var healthID: String?
+    /// The app that recorded it, like "Garmin Connect".
+    var healthSource: String?
+    /// The fastest mile, 5K and so on inside this run, from Health's detailed
+    /// data: record distance raw value to seconds.
+    var bestEfforts: [String: Double]?
+    /// Records (record distance raw values) the runner said weren't real, like a
+    /// GPS jump. The run stays; it just doesn't count for those.
+    var ignoredRecords: [String]?
 
     var isRace: Bool { race != nil }
 
@@ -118,6 +128,9 @@ nonisolated struct Journal: Codable, Equatable, Sendable {
     var entries: [JournalEntry] = []
     /// The file's format, for changes later.
     var version = 1
+    /// Health workouts the runner deleted, so syncing doesn't bring them back.
+    /// Optional so older files still load.
+    var deletedHealthIDs: [String]?
 
     static let pinnedShown = 3
 
@@ -150,8 +163,23 @@ nonisolated struct Journal: Codable, Equatable, Sendable {
         }
     }
 
+    /// Removes an entry. A run from Health is remembered as deleted so the next
+    /// sync doesn't add it again.
     mutating func delete(_ id: UUID) {
+        if let healthID = entries.first(where: { $0.id == id })?.healthID {
+            var deleted = deletedHealthIDs ?? []
+            if !deleted.contains(healthID) { deleted.append(healthID) }
+            deletedHealthIDs = deleted
+        }
         entries.removeAll { $0.id == id }
+    }
+
+    /// Stops a run counting for a record, without deleting it.
+    mutating func ignoreRecord(_ distance: RecordDistance, in id: UUID) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        var ignored = entries[index].ignoredRecords ?? []
+        if !ignored.contains(distance.rawValue) { ignored.append(distance.rawValue) }
+        entries[index].ignoredRecords = ignored
     }
 
     /// "12 DAYS TO GO", "TOMORROW!", "RACE DAY!", or "HOW DID IT GO?" once it's passed.
@@ -236,5 +264,149 @@ nonisolated enum JournalFormat {
             }
         }
         return "\(number)\(suffix)"
+    }
+}
+
+// MARK: - Apple Health
+
+/// A run as Apple Health has it: any app's running workout (Apple Watch, Garmin
+/// Connect, Strava and others that write to Health).
+nonisolated struct HealthRun: Equatable, Sendable {
+    /// HealthKit's UUID for the workout. Stays the same every time it syncs.
+    var id: String
+    var start: Date
+    var durationSeconds: Double
+    var meters: Double?
+    /// The app that recorded it, like "Garmin Connect".
+    var source: String
+    /// The fastest efforts inside the run, if Health had the detail to work them out.
+    var bestEfforts: [RecordDistance: Double] = [:]
+}
+
+extension Journal {
+    /// Adds runs from Apple Health. A run already in the journal (by its Health ID)
+    /// gets its date, distance and time refreshed, and keeps the runner's title,
+    /// notes and feeling. A run typed in by hand on the same day with about the
+    /// same distance is linked instead of duplicated. Returns how many were new.
+    @discardableResult
+    nonisolated mutating func merge(_ runs: [HealthRun], calendar: Calendar = .current) -> Int {
+        var added = 0
+        let deleted = Set(deletedHealthIDs ?? [])
+        for run in runs where !deleted.contains(run.id) {
+            if let index = entries.firstIndex(where: { $0.healthID == run.id }) {
+                entries[index].refresh(from: run)
+                continue
+            }
+            if let index = entries.firstIndex(where: { $0.matchesByHand(run, calendar: calendar) }) {
+                entries[index].healthID = run.id
+                entries[index].refresh(from: run)
+                continue
+            }
+            var entry = JournalEntry(date: run.start)
+            entry.healthID = run.id
+            entry.refresh(from: run)
+            entries.append(entry)
+            added += 1
+        }
+        return added
+    }
+}
+
+extension JournalEntry {
+    /// Takes Health's numbers; leaves the runner's own words alone.
+    nonisolated mutating func refresh(from run: HealthRun) {
+        date = run.start
+        hasTime = true
+        durationSeconds = run.durationSeconds
+        if let meters = run.meters, meters > 0 { distanceMeters = meters }
+        healthSource = run.source
+        if !run.bestEfforts.isEmpty {
+            bestEfforts = Dictionary(uniqueKeysWithValues: run.bestEfforts.map { ($0.key.rawValue, $0.value) })
+        }
+    }
+
+    /// A hand-typed run (not from Health, not a race) on the run's day, with no
+    /// distance or one within 10% of it.
+    nonisolated func matchesByHand(_ run: HealthRun, calendar: Calendar) -> Bool {
+        guard healthID == nil, race == nil, calendar.isDate(date, inSameDayAs: run.start) else { return false }
+        guard let mine = distanceMeters, let theirs = run.meters, theirs > 0 else { return true }
+        return abs(mine - theirs) / theirs <= 0.1
+    }
+}
+
+// MARK: - Turning a run into a race
+
+extension RaceDistance {
+    /// The standard race a measured distance was, if it's within 5% (GPS reads a
+    /// little long or short), or a custom distance.
+    nonisolated static func closest(to meters: Double) -> RaceDistance {
+        for distance in standard where abs(meters - distance.meters) / distance.meters <= 0.05 {
+            return distance
+        }
+        return .custom(meters: meters)
+    }
+}
+
+extension JournalEntry {
+    /// Marks a run (say, one from Apple Health) as a race that's already been run:
+    /// the distance becomes the race distance and the time its finish time. The
+    /// title, notes, feeling and Health link stay.
+    nonisolated mutating func makeRace() {
+        guard race == nil else { return }
+        let distance = distanceMeters.map(RaceDistance.closest(to:)) ?? .fiveK
+        var info = RaceInfo(name: title, distance: distance)
+        if let durationSeconds { info.result = RaceResult(finishSeconds: durationSeconds) }
+        race = info
+        title = ""
+    }
+
+    /// Back to a plain run.
+    nonisolated mutating func makeRun() {
+        guard let race else { return }
+        if title.isEmpty { title = race.name }
+        if distanceMeters == nil { distanceMeters = race.distance.meters }
+        if durationSeconds == nil { durationSeconds = race.result?.finishSeconds }
+        self.race = nil
+    }
+}
+
+extension Journal {
+    /// Races on the same day as a run, for "this was my race": a run from Health can
+    /// fill in the results of a race already in the journal.
+    nonisolated func races(sameDayAs entry: JournalEntry, calendar: Calendar = .current) -> [JournalEntry] {
+        entries.filter { $0.race != nil && $0.id != entry.id && $0.healthID == nil
+            && calendar.isDate($0.date, inSameDayAs: entry.date) }
+    }
+
+    /// Every race a run could be linked to (not already linked to a Health run),
+    /// closest in date first, so the race you mean is usually at the top.
+    nonisolated func linkableRaces(for entry: JournalEntry) -> [JournalEntry] {
+        entries.filter { $0.race != nil && $0.id != entry.id && $0.healthID == nil }
+            .sorted { abs($0.date.timeIntervalSince(entry.date)) < abs($1.date.timeIntervalSince(entry.date)) }
+    }
+
+    /// Joins a run to a race already in the journal: the race takes the run's Health
+    /// link, distance and time (as the finish time, unless one is already there) and
+    /// its notes, and the separate run goes away.
+    nonisolated mutating func attach(run runID: UUID, toRace raceID: UUID) {
+        guard let runIndex = entries.firstIndex(where: { $0.id == runID }),
+              let raceIndex = entries.firstIndex(where: { $0.id == raceID }),
+              entries[raceIndex].race != nil else { return }
+        let run = entries[runIndex]
+        var race = entries[raceIndex]
+        // The run is when it really happened (a race's date may have been a guess).
+        race.date = run.date
+        race.healthID = run.healthID
+        race.healthSource = run.healthSource
+        race.bestEfforts = run.bestEfforts
+        race.distanceMeters = run.distanceMeters
+        race.durationSeconds = run.durationSeconds
+        if race.race?.result == nil { race.race?.result = RaceResult() }
+        if race.race?.result?.finishSeconds == nil { race.race?.result?.finishSeconds = run.durationSeconds }
+        if race.feeling == nil { race.feeling = run.feeling }
+        let notes = [race.notes, run.notes].filter { !$0.isEmpty }
+        race.notes = notes.joined(separator: "\n\n")
+        entries[raceIndex] = race
+        entries.remove(at: runIndex)
     }
 }

@@ -297,23 +297,21 @@ same pace, any distance.
 
 ### 4.4 Estimates
 
-When the input is a **race time** (400 m, mile, 5K, 10K, half or marathon), show
-estimated finish times for the other race distances. When the input is a **pace
-or speed**, it is not treated as a race result (decided): every distance uses
-that pace, and the section shows the finish times at that pace. Dynamic pacing
-applies only to race-time inputs.
+The conversions above already show every finish time at the same pace, so the
+estimates are **real predictions: longer races are slower** (decided
+2026-11-30, replacing the earlier even-pace default). There is no toggle.
 
-- **Default: even pace.** As you asked, the default assumes you hold the input
-  pace at every distance. In this mode the estimates match the conversions, and
-  the section says "SAME PACE AT EVERY DISTANCE".
-- **Dynamic pacing** (a setting on ME, or a toggle right on the section): longer
-  races are slower. It uses **Riegel's formula**, the standard race predictor:
-  `T2 = T1 × (D2 / D1) ^ k`, with k = **1.06** by default. A 22:00 5K predicts
-  about 45:52 for 10K, 1:41:12 for the half and 3:31:00 for the marathon.
+- **From a race time** (400 m, mile, 5K, 10K, half or marathon): predict the
+  other race distances from it.
+- **From a pace or speed:** treat it as a 5K race pace ("IF YOU CAN RACE A 5K AT
+  THIS PACE") and predict the other distances from that 5K.
+- **Riegel's formula**, the standard race predictor: `T2 = T1 × (D2 / D1) ^ k`,
+  with k = **1.06** by default. A 22:00 5K predicts about 45:52 for 10K,
+  1:41:12 for the half and 3:31:00 for the marathon. Checked against Chris's
+  pace chart: from an 8:00 mile, k = 1.06 gives 26:37 / 55:30 / 2:02:19 /
+  4:14:28 against the chart's 27:00 / 55:50 / 2:05:00 / 4:15:00, all within 3%.
 - **Editable ratio:** the "fatigue factor" k is a slider on ME from 1.00 (even
-  pace, same as the default) to 1.15, labeled from "machine" to "I fade". This
-  covers both your cases: people who want straight math and people who want
-  realism.
+  pace) to 1.15, labeled from "machine" to "I fade".
 - **Personal settings that tune it** (a guess at what's reasonable in v1):
   - **Experience:** new, regular, or seasoned. Sets k to 1.08, 1.06 or 1.05
     unless the user moved the slider themselves.
@@ -386,6 +384,19 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
 - If there are more than three upcoming races, show three and a "+2 MORE" line
   (a guess).
 
+### 5.3.1 Personal records (Chris, 2026-11-30)
+
+- The best **mile, 5K, 10K, half and marathon**, in a PERSONAL RECORDS panel at
+  the top of the journal. Tap one to open the run or race that set it. A record
+  from the last week says NEW!
+- **What counts:** finished race results at their distance, and runs within 2%
+  of a standard distance, scaled to the exact distance (a GPS "5K" is rarely
+  exactly 5,000 m). DNF, DNS and impossible times never count.
+- The entry holding a record shows a pixel medal and "5K PR".
+- **A new PR** gets its own celebration after saving: NEW PR!, a bobbing pixel
+  medal, the time, and the race-day fanfare.
+- **Pace calculator:** START FROM MY PR fills the input with any record.
+
 ### 5.4 Saving
 
 - Everything is saved on the device as a JSON file in the app's support folder
@@ -395,10 +406,75 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   (same rule as Skate).
 - **On device only** in v1 (decided): no iCloud sync. Deleting the app deletes
   the journal; the App Store listing and the ME screen should say so.
-- **Entries are manual** in v1 (decided). Apple Health, and Health Connect on
-  Android, come later (see the backlog). Keep the entry model close to what
-  those give (date, distance, duration, type) so imports fit without a
-  migration.
+- **Runs come in from Apple Health** (decided 2026-11-30, moved up from the
+  backlog). See 5.5. Entries can still be added by hand.
+
+### 5.5 Apple Health import
+
+- **What:** every running workout in Apple Health becomes a journal entry
+  (date and time, distance, duration), ready for the runner's title, notes and
+  feeling. Anything that saves runs to Health counts: Apple Watch, Garmin
+  Connect, Strava, Nike Run Club, COROS, Polar and others. Garmin users who
+  don't sync to Health can turn it on in Garmin Connect, so no separate Garmin
+  or Strava integration is needed for now.
+- **Turning it on:** an IMPORT MY RUNS button at the top of the journal (until
+  there's something in it) and on ME. Health asks for read access to workouts
+  and walking + running distance, and how far back to share. Read only: the app
+  never writes to Health.
+- **Automatic:** after that it keeps up by itself. An observer with background
+  delivery wakes the app when Health gets a new workout (needs Background App
+  Refresh on), and the app also syncs each time it opens. An anchored query
+  fetches only what changed. SYNC NOW is there too.
+- **No duplicates:** each entry keeps its Health workout ID. Syncing again
+  updates the numbers and keeps the runner's title, notes and feeling. A run
+  typed in by hand on the same day with about the same distance (within 10%) is
+  linked instead of duplicated. Races are never linked to imported runs.
+- **Shows** a small heart and "FROM GARMIN CONNECT" (the recording app) on the
+  entry.
+- **Was it a race?** (Chris, 2026-11-30) Any run, imported or not, has a WAS
+  THIS A RACE? choice, answered with one of three YES buttons. If a race is
+  already in the journal that day, YES, IT WAS TURKEY TROT fills in its results from the run (finish time, Health link,
+  notes) and the separate run goes away. YES, PICK IT FROM MY RACES lists
+  every other race not yet linked, closest date first, for a race added on a
+  different day; linking moves the race to the run's date. Otherwise YES, ADD IT
+  AS A NEW RACE turns
+  the run into a finished race: its distance becomes the race distance
+  (snapped to 5K, 10K, half or marathon when within 5%) and its time the
+  finish time. An imported race can go back with NOT A RACE, JUST A RUN.
+- **Everything about the run is kept** (Chris, 2026-11-30): the GPS route, the
+  distance as it built up, heart rate, cadence, power, speed, stride,
+  vertical oscillation, ground contact time, energy and the workout's metadata,
+  one file per run on the phone, so later versions can show more. Runs imported
+  earlier get their details fetched on the next sync. Health asks once for the
+  extra data types.
+- **Run page:** tapping an imported run opens it: an 8-bit map (Apple's map
+  shrunk and squeezed into the palette) with the route, distance, time, pace,
+  climb, heart rate, cadence and energy, best efforts, mile or km splits with
+  bars and heart rate, pixel charts of pace, heart rate and elevation, running
+  form numbers, and ALL THE DATA. EDIT opens the usual editor.
+- **Best efforts count as PRs:** the fastest mile, 5K, 10K, half or marathon
+  anywhere inside a longer run, from the distance samples, like Strava.
+- **Replay** (redesigned with Chris, 2026-11-30): the 8-bit map fills the
+  screen, the route drawing itself behind a moving dot, the rest of it faint
+  ahead. The map itself is Apple's, clear and readable;
+  the route, dot and markers over it are 8-bit. A side-scroller window at the bottom left shows the runner side on,
+  running right just behind their dog, over ground shaped by the real
+  elevation, past a flag at each mile or km to a checkered finish. The scenery
+  follows where the run went: trees, benches and a fence in a park; a river and
+  railing by the water; houses, trees and a picket fence in town (the
+  default for any built-up place); two- to four-story shops with awnings on a
+  main street; towers only where the map shows buildings packed solid over a
+  wide area; fields, fences, hay and a barn in the open. The HUD
+  shows distance, time, pace, heart rate and the kind of place. About 30
+  seconds a run, with play, pause and a scrubber.
+- **How the scenery is chosen, privately:** from the colors of Apple's map
+  around each point (green parks, blue water, gray buildings, white streets),
+  worked out on the phone. The only thing sent anywhere is the map area,
+  to Apple, the same as any map in the app; the route itself never leaves the
+  phone. OpenStreetMap land-use data (Overpass) would be richer but would mean
+  sending the route to a third party, so it isn't used.
+- **Privacy:** Health data stays on the phone; nothing is collected.
+- **Android:** Health Connect later, the same way.
 
 ---
 
@@ -504,8 +580,8 @@ In rough order:
    notifications).
 8. **Widgets:** today's outfit on the home screen and lock screen; race
    countdown.
-9. **Apple Health import** (and Health Connect on Android) to fill the journal
-   automatically. Chris wants this eventually. Strava later, maybe.
+9. **Health Connect import on Android**, like the Apple Health import in 5.5
+   (done on iOS). Strava directly, maybe, for people who don't sync to Health.
 10. **TTB leaderboard:** your lowest Times to Banana across races, and a
     "best banana" badge.
 11. **iCloud sync and export** (CSV or JSON) of the journal.
@@ -552,7 +628,7 @@ domain.
 | 3 | iOS version | 17 and later |
 | 4 | Android weather | A token server for WeatherKit (section 3.3) |
 | 5 | Wear table and defaults | Good as written |
-| 6 | Pace or speed input | Not a race time: same pace for every distance, show the finish times (section 4.4) |
+| 6 | Pace or speed input | Same-pace finish times in the conversions; the estimates predict from it as a 5K race pace, slower for longer races (section 4.4, changed 2026-11-30) |
 | 7 | Fonts | A full pixel font for everything, with the system font as a fallback (section 6) |
 | 8 | Journal backup | On device only |
 | 9 | Avatar cast | Six default runners; a running buddy picked from 10 dogs, Angie by default (section 3.7) |

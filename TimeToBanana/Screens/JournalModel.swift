@@ -40,23 +40,68 @@ final class JournalModel {
                                   durationSeconds: 2310, feeling: 3, notes: "Legs felt fresh."))
         journal.save(JournalEntry(date: day(-3), title: "Hills", distanceMeters: Units.metersPerMile * 6,
                                   durationSeconds: 3420, feeling: 1))
+        journal.save(JournalEntry(date: day(-5), title: "Parkrun", distanceMeters: 5040, durationSeconds: 1418,
+                                  feeling: 4))
         var result = RaceResult(finishSeconds: 2680, overallPlace: 48, genderPlace: 30, ageGroupPlace: 5,
                                 bananaSeconds: 95)
         result.outcome = .finished
         journal.save(JournalEntry(date: day(-20, 8), feeling: 4,
                                   race: RaceInfo(name: "Shamrock Run", distance: .tenK, goalSeconds: 2700,
                                                  result: result)))
+        // A year of older runs, so the list is long and crosses into last year.
+        for week in 4...60 {
+            journal.save(JournalEntry(date: day(-week * 7, 6), title: week % 4 == 0 ? "Long run" : "Easy miles",
+                                      distanceMeters: Units.metersPerMile * Double(week % 4 == 0 ? 10 : 4),
+                                      durationSeconds: week % 4 == 0 ? 5700 : 2280, feeling: 3))
+        }
         return journal
     }
     #endif
+
+    /// The best mile, 5K, 10K, half and marathon.
+    var records: [PersonalRecord] { journal.personalRecords() }
+
+    /// The distance an entry holds the record for, if it does.
+    func record(for entry: JournalEntry) -> PersonalRecord? {
+        records.first { $0.entryID == entry.id }
+    }
 
     func save(_ entry: JournalEntry) {
         journal.save(entry)
         write()
     }
 
+    /// Joins a run to a race already in the journal (see Journal.attach) and saves.
+    func attach(run runID: UUID, toRace raceID: UUID) {
+        journal.attach(run: runID, toRace: raceID)
+        write()
+    }
+
+    /// Records the best efforts found in a run's detailed data.
+    func setBestEfforts(_ efforts: [RecordDistance: Double], forHealthID id: String) {
+        guard let index = journal.entries.firstIndex(where: { $0.healthID == id }) else { return }
+        var entry = journal.entries[index]
+        entry.bestEfforts = Dictionary(uniqueKeysWithValues: efforts.map { ($0.key.rawValue, $0.value) })
+        journal.save(entry)
+        write()
+    }
+
+    /// Merges runs from Apple Health and saves. Returns how many were new.
+    func importRuns(_ runs: [HealthRun]) -> Int {
+        guard !runs.isEmpty else { return 0 }
+        let added = journal.merge(runs)
+        write()
+        return added
+    }
+
     func delete(_ id: UUID) {
         journal.delete(id)
+        write()
+    }
+
+    /// "Not a real record": the run stays, but doesn't count for that distance.
+    func ignoreRecord(_ distance: RecordDistance, in id: UUID) {
+        journal.ignoreRecord(distance, in: id)
         write()
     }
 

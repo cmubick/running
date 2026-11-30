@@ -24,6 +24,21 @@ struct GalleryExtras: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            PixelText("SIDE VIEW", scale: 2, color: Palette.banana)
+            HStack(spacing: 4) {
+                ForEach(0..<RunnerSideArt.frames, id: \.self) { frame in
+                    PixelImage(canvas: RunnerSideArt.canvas(look: RunnerLook.presets[frame % 6],
+                                                            outfit: Outfit(head: [.cap, .beanie, .visor, .none, .headband, .cap][frame],
+                                                                           top: .longSleeve, jacket: frame > 2 ? .light : .none,
+                                                                           bottoms: frame % 2 == 0 ? .shorts : .tights),
+                                                            frame: frame), scale: 3)
+                }
+            }
+            HStack(spacing: 4) {
+                ForEach(0..<RunnerSideArt.frames, id: \.self) { frame in
+                    PixelImage(canvas: RunnerSideArt.canvas(look: RunnerLook.presets[1], outfit: Outfit(), frame: frame), scale: 3)
+                }
+            }
             PixelText("CLOTHES", scale: 2, color: Palette.banana)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(40)), count: 8), spacing: 8) {
                 ForEach(items, id: \.self) { item in

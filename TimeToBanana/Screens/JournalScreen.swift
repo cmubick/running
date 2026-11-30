@@ -15,6 +15,7 @@ enum JournalSheet: Identifiable {
     case edit(UUID)
     case results(UUID)
     case celebrate(UUID)
+    case run(UUID)
 
     var id: String {
         switch self {
@@ -23,6 +24,7 @@ enum JournalSheet: Identifiable {
         case .edit(let id): "edit-\(id)"
         case .results(let id): "results-\(id)"
         case .celebrate(let id): "celebrate-\(id)"
+        case .run(let id): "run-\(id)"
         }
     }
 }
@@ -33,15 +35,27 @@ struct JournalScreen: View {
     @State private var sheet: JournalSheet?
     @State private var deleting: JournalEntry?
     @State private var showAllPinned = false
+    /// Shown only when you're more than three screens down; closer, you can just scroll.
+    @State private var farDown = false
+    /// Briefly true to stop the list coasting before scrolling to the top.
+    @State private var holdScroll = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "JOURNAL")
+            ScrollViewReader { scroller in
             List {
                 Group {
                     HStack(spacing: 8) {
                         addButton("+ RUN") { sheet = .newRun }
                         addButton("+ RACE") { sheet = .newRace }
+                    }
+                    .id(Self.top)
+                    if HealthImporter.isAvailable && (!app.settings.healthImport || journal.journal.entries.isEmpty) {
+                        HealthPanel(compact: true)
+                    }
+                    if !journal.records.isEmpty {
+                        RecordsPanel(sheet: $sheet)
                     }
                     let pinned = journal.journal.pinned()
                     let shown = showAllPinned ? pinned : Array(pinned.prefix(Journal.pinnedShown))
@@ -69,7 +83,12 @@ struct JournalScreen: View {
                     ForEach(list) { entry in
                         Button {
                             Haptics.tap()
-                            sheet = .edit(entry.id)
+                            // Runs with Health details open their run page; the rest, the editor.
+                            if let id = entry.healthID, RunDetailsFile.exists(id) {
+                                sheet = .run(entry.id)
+                            } else {
+                                sheet = .edit(entry.id)
+                            }
                         } label: {
                             EntryRow(entry: entry)
                         }
@@ -89,6 +108,31 @@ struct JournalScreen: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .scrollDisabled(holdScroll)
+            .modifier(FarDownWatcher(farDown: $farDown))
+            .overlay(alignment: .bottomTrailing) {
+                if farDown {
+                    Button {
+                        app.feedback()
+                        // Stop any momentum first (turning scrolling off for a
+                        // moment does it), or the list keeps coasting after the jump.
+                        holdScroll = true
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(30))
+                            holdScroll = false
+                            withAnimation { scroller.scrollTo(Self.top, anchor: .top) }
+                        }
+                    } label: {
+                        PixelText("▲ TOP", scale: 2)
+                    }
+                    .buttonStyle(PixelButtonStyle())
+                    .accessibilityLabel("Scroll to top")
+                    .padding(16)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: farDown)
+            }
         }
         .sheet(item: $sheet) { which in
             switch which {
@@ -101,6 +145,8 @@ struct JournalScreen: View {
                 if let entry = journal.entry(id) { EntryEditor(entry: entry, sheet: $sheet, resultsFirst: true) }
             case .celebrate(let id):
                 if let entry = journal.entry(id) { RaceDoneSheet(entry: entry) }
+            case .run(let id):
+                RunPage(entryID: id, sheet: $sheet)
             }
         }
         .confirmationDialog("Delete this entry?", isPresented: Binding(get: { deleting != nil },
@@ -151,11 +197,34 @@ struct JournalScreen: View {
     }
 }
 
+private extension JournalScreen {
+    static let top = "journalTop"
+}
+
+/// Sets `farDown` when the list is scrolled more than three screen heights from
+/// the top. Needs iOS 18's scroll geometry; on iOS 17 the button never shows.
+private struct FarDownWatcher: ViewModifier {
+    @Binding var farDown: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > geometry.containerSize.height * 3
+            } action: { _, far in
+                farDown = far
+            }
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - Rows and cards
 
 struct EntryRow: View {
     let entry: JournalEntry
     @Environment(AppModel.self) private var app
+    @Environment(JournalModel.self) private var journal
 
     var body: some View {
         let unit = app.settings.distanceUnit
@@ -166,6 +235,12 @@ struct EntryRow: View {
                               color: Palette.lightGrey)
                     PixelText(entry.displayTitle, scale: 2, color: entry.isRace ? Palette.banana : Palette.white)
                     PixelText(details(unit), scale: 1, color: Palette.lightGrey)
+                    if let source = entry.healthSource {
+                        HStack(spacing: 4) {
+                            PixelImage(canvas: MiscArt.heartCanvas(), scale: 1)
+                            PixelText("FROM " + source.uppercased(), scale: 1, color: Palette.lightGrey)
+                        }
+                    }
                     if let race = entry.race, let banana = race.result?.bananaSeconds {
                         HStack(spacing: 4) {
                             PixelImage(canvas: LogoArt.plainBanana(), scale: 1)
@@ -175,6 +250,14 @@ struct EntryRow: View {
                 }
                 Spacer(minLength: 4)
                 VStack(spacing: 4) {
+                    if let record = journal.record(for: entry) {
+                        VStack(spacing: 2) {
+                            PixelImage(canvas: MiscArt.medalCanvas(), scale: 2)
+                            PixelText("\(record.distance.name) PR", scale: 1, color: Palette.banana)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(record.distance.name.capitalized) personal record")
+                    }
                     if let race = entry.race, Journal.beatGoal(race) {
                         PixelImage(canvas: MiscArt.trophyCanvas(), scale: 2, label: "Beat the goal")
                     }
@@ -296,12 +379,25 @@ struct RaceCard: View {
 struct RaceDoneSheet: View {
     let entry: JournalEntry
     @Environment(\.dismiss) private var dismiss
+    @Environment(JournalModel.self) private var journal
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let beat = entry.race.map(Journal.beatGoal) ?? false
+        let record = journal.record(for: entry)
         VStack(spacing: 16) {
-            SheetHeader(title: beat ? "GOAL BEATEN!" : "NICE RACE!") { dismiss() }
-            if beat {
+            SheetHeader(title: record != nil ? "NEW PR!" : (beat ? "GOAL BEATEN!" : "NICE RACE!")) { dismiss() }
+            if let record {
+                // The medal bobs up and down, 8-bit style.
+                TimelineView(.periodic(from: .now, by: 0.3)) { timeline in
+                    let bob = reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate / 0.3) % 2
+                    PixelImage(canvas: MiscArt.medalCanvas(), scale: 8, label: "Personal record medal")
+                        .offset(y: CGFloat(bob * -8))
+                }
+                .frame(height: 13 * 8 + 8)
+                PixelText("\(record.distance.name) IN \(PaceMath.time(record.seconds))", scale: 3, color: Palette.banana)
+                if beat { PixelText("AND YOU BEAT YOUR GOAL!", scale: 2) }
+            } else if beat {
                 PixelImage(canvas: MiscArt.trophyCanvas(), scale: 8, label: "Trophy")
             } else {
                 PixelImage(canvas: LogoArt.canvas(), scale: 6, label: "Time to Banana logo")
@@ -319,9 +415,9 @@ struct RaceDoneSheet: View {
         .background(Palette.night.color.ignoresSafeArea())
         .presentationDetents([.large])
         .onAppear {
-            if beat {
+            if beat || record != nil {
                 Haptics.success()
-                Sounds.shared.play(.goalBeaten)
+                Sounds.shared.play(record != nil ? .raceDay : .goalBeaten)
             }
         }
     }

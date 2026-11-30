@@ -114,7 +114,62 @@ struct EntryEditor: View {
                 FeelingPicker(feeling: $entry.feeling)
                 weatherButton
                 PixelTextField(label: "NOTES", text: $entry.notes, axis: .vertical)
+                raceButtons
             }
+        }
+    }
+
+    /// Turning a run into a race: link it to a race already in the journal (that
+    /// day's races as buttons, any other from a list), or make it a new race.
+    @ViewBuilder private var raceButtons: some View {
+        let sameDay = journal.journal.races(sameDayAs: entry)
+        let others = journal.journal.linkableRaces(for: entry).filter { race in !sameDay.contains { $0.id == race.id } }
+        VStack(alignment: .leading, spacing: 8) {
+            FieldLabel("WAS THIS A RACE?")
+            ForEach(sameDay) { race in
+                Button {
+                    link(to: race)
+                } label: {
+                    PixelText("YES, IT WAS \(race.displayTitle.uppercased())", scale: 2)
+                }
+                .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
+                .accessibilityHint("Uses this run as the results for that race")
+            }
+            if !others.isEmpty {
+                Menu {
+                    ForEach(others) { race in
+                        Button("\(race.displayTitle) · \(Format.dayMonth(race.date))") { link(to: race) }
+                    }
+                } label: {
+                    PixelText(sameDay.isEmpty ? "YES, PICK IT FROM MY RACES" : "YES, A DIFFERENT RACE OF MINE", scale: 2)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Palette.blue.color)
+                        .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
+                }
+                .accessibilityHint("Pick a race you already added, to use this run as its results")
+            }
+            Button {
+                app.feedback(.raceAdded)
+                entry.makeRace()
+                if case .custom(let meters) = entry.race?.distance { customDistance = meters }
+            } label: {
+                PixelText("YES, ADD IT AS A NEW RACE", scale: 2)
+            }
+            .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
+        }
+        .padding(.top, 6)
+    }
+
+    /// Uses this run as the results for a race already in the journal.
+    private func link(to race: JournalEntry) {
+        app.feedback(.raceAdded)
+        journal.save(entry)
+        journal.attach(run: entry.id, toRace: race.id)
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            sheet = .celebrate(race.id)
         }
     }
 
@@ -193,6 +248,15 @@ struct EntryEditor: View {
                 if !showsResults || resultsFirst {
                     PixelTextField(label: "NOTES", text: $entry.notes, axis: .vertical)
                 }
+                if entry.healthID != nil {
+                    Button {
+                        app.feedback()
+                        entry.makeRun()
+                    } label: {
+                        PixelText("NOT A RACE, JUST A RUN", scale: 1)
+                    }
+                    .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
+                }
             }
         }
     }
@@ -261,6 +325,7 @@ struct EntryEditor: View {
     private func save() async {
         var saved = entry
         let wasNew = isNew
+        let recordsBefore = journal.records
         let hadResult = journal.entry(entry.id)?.race?.result != nil
         if saved.isRace {
             let typed = placeText.trimmingCharacters(in: .whitespaces)
@@ -280,9 +345,11 @@ struct EntryEditor: View {
         journal.save(saved)
         Haptics.success()
         let gotResults = saved.race?.result != nil && !hadResult
+        let setRecord = Journal.newRecords(before: recordsBefore, after: journal.records)
+            .contains { $0.entryID == saved.id }
         Sounds.shared.play(wasNew && saved.isRace ? .raceAdded : .save)
         dismiss()
-        if gotResults {
+        if gotResults || setRecord {
             // Wait for this sheet to go before showing the celebration.
             try? await Task.sleep(for: .milliseconds(600))
             sheet = .celebrate(saved.id)

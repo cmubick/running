@@ -83,7 +83,8 @@ struct PixelTabBar: View {
                 } label: {
                     VStack(spacing: 4) {
                         PixelImage(canvas: TabIcons.icon(for: tab, selected: selection == tab), scale: 3)
-                        PixelText(tab.title, scale: 2, color: selection == tab ? Palette.banana : Palette.lightGrey)
+                        PixelText(tab.title, scale: 2, color: selection == tab ? Palette.banana : Palette.lightGrey,
+                                  growsWithTextSize: false)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)

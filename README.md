@@ -44,8 +44,8 @@ ID in `xcrun simctl launch`). They only work in debug builds:
   or `2` starts at the dogs or the icons).
 - `-fakeWeather rain` uses made-up weather instead of WeatherKit: `clear`,
   `hot`, `cold`, `snow`, `rain`, `wind`, `night` or `fog`.
-- `-sampleJournal YES` fills the journal with sample runs and races (not saved
-  unless you edit one).
+- `-sampleJournal YES` fills the journal with sample runs and races, including
+  a year of weekly runs for testing a long list (not saved unless you edit one).
 
 **WeatherKit** needs the capability on the App ID before real forecasts work:
 enable WeatherKit under both App Services and Capabilities for
@@ -73,18 +73,61 @@ and the last one is saved so the tab opens offline.
 
 ### Pace Calculator
 
-`Rules/PaceMath.swift`: one input in ten kinds, every conversion, and race
-estimates, even pace by default or Riegel's formula (`T2 = T1 x (D2/D1)^k`)
-for race-time inputs with "longer is slower" on. k comes from experience
-(1.08 / 1.06 / 1.05) unless the runner moves the slider. Tested against the
-requirements' 22:00 5K example.
+`Rules/PaceMath.swift`: one input in ten kinds, every conversion at the same
+pace, and race estimates that slow down with distance: Riegel's formula
+(`T2 = T1 x (D2/D1)^k`) from a race-time input, or from a 5K at the input's
+pace for a pace or speed. k comes from experience (1.08 / 1.06 / 1.05) unless
+the runner moves the slider on ME. Tested against the requirements' 22:00 5K
+example and Chris's pace chart (within 3% from an 8:00 mile).
+
+### Apple Health import
+
+`Services/HealthImporter.swift` reads running workouts from HealthKit (read
+only) with an anchored query, so each sync fetches only what changed, and an
+observer query with background delivery so new runs come in on their own.
+`Journal.merge` in `Rules/Journal.swift` adds them without duplicates: each
+entry keeps its Health workout ID, re-syncs keep the runner's notes, and a run
+typed in by hand the same day with about the same distance is linked instead.
+Debug builds: `-sampleHealthRun YES` saves a made-up 5-mile run to Health in the
+simulator, to see the import work (it asks for write access; release builds
+never do).
+
+### Run details, records and replay
+
+Each imported run's full Health data (route, distance stream, heart rate,
+cadence, power, speed, stride, vertical oscillation, ground contact time,
+energy, metadata) is saved as `Application Support/runs/<workout id>.json`
+(`Rules/RunDetails.swift`), separate from the journal. `RunAnalysis` works out
+splits, best efforts (a sliding window over the distance stream), elevation
+gain and averages; tested. `Rules/Records.swift` finds personal records from
+races, runs near a standard distance, and best efforts. `Screens/RunPage.swift`
+shows it all with an 8-bit map (`UI/RunArt.swift`: an MKMapSnapshotter image
+pixelated into a map palette, route drawn on top) and pixel charts.
+`Screens/RunReplay.swift` is the replay: Apple's map big and clear (not
+pixelated, so street names stay readable) with the 8-bit route and dot drawn
+over it, a side-scroller window
+with `UI/RunnerSideArt.swift` (the runner side on, limbs drawn from a 6-frame
+joint table) and `UI/SceneryArt.swift` (scenery per `Terrain`). Terrain comes
+from `RunArt.mapSnapshot`, which classifies the map's own colors around each
+route point on the phone (no route data leaves the device). A flat map can't
+tell a house from a tower, so built-up places default to houses; packed blocks
+nearby make a main street, and towers need solid buildings over a wide area too
+(`TerrainCounts.terrain(near:wide:)`). The debug sample run
+(`-sampleHealthRun YES`) includes a GPS loop, heart rate and cadence.
 
 ### Run Journal
 
 `Rules/Journal.swift`: runs and races in one JSON file
 (`Application Support/journal.json`), upcoming races pinned soonest first,
 countdowns, results, goals, and the optional Time to Banana. **Never rename a
-saved field.**
+saved field.** Deleting a run from Health remembers its ID
+(`deletedHealthIDs`) so sync doesn't bring it back. Pressing and holding a
+personal record marks it not real (`ignoredRecords` on the entry). Best
+efforts skip GPS jumps (`RunAnalysis.despiked`, capped at 9 m/s) and anything
+faster than the world record, and are worked out again from saved details on
+each sync. Dates show the year only when it isn't this year. A ▲ TOP
+button appears once the list is more than three screens down (iOS 18+; it
+needs scroll geometry).
 
 ---
 

@@ -7,6 +7,7 @@ Store and Google Play for "Time to Banana" and "TTB" (requirements section 9).
 
 - **Name (30 max):** Time to Banana: Runner Tools (28)
 - **Subtitle (30 max):** What to wear, pace & journal (28)
+- **Home screen name:** TTB Running (`CFBundleDisplayName`). "Time to Banana" nearly cut off under the icon.
 - **Bundle ID:** com.tuesdaygames.timetobanana
 - **Primary category:** Health & Fitness. **Secondary:** Sports.
 - **Age rating:** 4+. No objectionable content, no web browsing (the race
@@ -19,6 +20,10 @@ Store and Google Play for "Time to Banana" and "TTB" (requirements section 9).
   forecast or a place name; it is not collected by the developer. **Check
   Apple's current guidance on declaring WeatherKit location use before
   submitting** (requirements section 7).
+- **Health:** the app reads running workouts from Apple Health (read only) to
+  fill the journal, with their routes, heart rate, cadence, power, stride and
+  energy, kept on the device for the run page. Health data stays on the device, so it is still Data Not
+  Collected. HealthKit apps must have a privacy policy, and it covers Health.
 - **Privacy policy URL:** https://cmubick.github.io/running/privacy.html
 - **Support URL:** https://cmubick.github.io/running/
 - `PrivacyInfo.xcprivacy` declares UserDefaults (CA92.1) and no tracking.
@@ -75,6 +80,11 @@ No account. No ads. No tracking. Everything stays on your phone.
 ## Keywords (100 max)
 
 running,runner,what to wear,pace,calculator,race,marathon,5k,journal,log,weather (91)
+
+## Capabilities: HealthKit **YOU**
+
+Enable **HealthKit** (with background delivery) on the App ID if Xcode doesn't
+add it on its own when it builds for a device.
 
 ## Notes for App Review
 

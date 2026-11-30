@@ -26,10 +26,20 @@ struct TimeToBananaApp: App {
                 .environment(wear)
                 .environment(journal)
                 .preferredColorScheme(.dark)
+                .task {
+                    HealthImporter.shared.journal = journal
+                    if model.settings.healthImport { HealthImporter.shared.resume() }
+                    #if DEBUG
+                    if UserDefaults.standard.bool(forKey: "sampleHealthRun") { await HealthImporter.shared.addSampleRun() }
+                    #endif
+                }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background: wear.wentToBackground()
-                    case .active: Task { await wear.cameBack() }
+                    case .active:
+                        Task { await wear.cameBack() }
+                        // Catch up on runs that came in while the app was closed.
+                        if model.settings.healthImport { Task { await HealthImporter.shared.sync() } }
                     default: break
                     }
                 }

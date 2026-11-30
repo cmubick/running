@@ -3,7 +3,7 @@
 //  TimeToBanana
 //
 //  The TTB banana: a ripe 8-bit banana curved like a smile, stem up on the left,
-//  with TTB across it in black pixel capitals ringed in white. The app icon
+//  with TTB above it, sitting in the curve, in black pixel capitals ringed in white. The app icon
 //  (AppStore/icon/make_icon.swift) draws the same rows; keep the two in step.
 //
 //  Template letters:
@@ -13,21 +13,26 @@
 
 enum LogoArt {
     static let banana = [
-        "...........................oo.",
-        "bb........................obo.",
-        ".bb......................obbo.",
-        "..ooo...................oyybo.",
+        ".....WWWWWWWWWWWWWWWWWW.......",
+        ".....WkkkkkWkkkkkWkkkkWW......",
+        ".....WWWkWWWWWkWWWkWWWkW......",
+        ".......WkW...WkW.WkWWWkW......",
+        ".......WkW...WkW.WkkkkWW......",
+        ".......WkW...WkW.WkWWWkW...oo.",
+        "bb.....WkW...WkW.WkWWWkW..obo.",
+        ".bb....WkW...WkW.WkkkkWW.obbo.",
+        "..ooo..WWW...WWW.WWWWWW.oyybo.",
         "..obwoo...............oowyyyo.",
         "..ogywwooo.........ooowwyyyyo.",
-        "..ogyWWWWWWWWWWWWWWWWWWyyyyo..",
-        "..oyyWkkkkkWkkkkkWkkkkWWyyyo..",
-        "...oyWWWkWWWWWkWWWkWWWkWyyyo..",
-        "...ogyyWkWyyyWkWyWkWWWkWygo...",
-        "....ogyWkWyyyWkWyWkkkkWWggo...",
-        "....oggWkWyyyWkWyWkWWWkWgo....",
-        ".....ogWkWyyyWkWyWkWWWkWo.....",
-        "......oWkWyyyWkWyWkkkkWW......",
-        ".......WWWgggWWWgWWWWWW.......",
+        "..ogyyywwwooooooooowwwyyyyyo..",
+        "..oyyyyyyywwwwwwwwwyyyyyyyyo..",
+        "...oyyyyyyyyyyyyyyyyyyyyyyyo..",
+        "...ogyyyyyyyyyyyyyyyyyyyygo...",
+        "....ogyyyyyyyyyyyyyyyyyyggo...",
+        "....oggyyyyyyyyyyyyyyygggo....",
+        ".....ogggyyyyyyyyyyyygggo.....",
+        "......oggyyyyyyyyyyyggoo......",
+        ".......oogggggggggggoo........",
         ".........ooooooooooo..........",
     ]
 
@@ -38,7 +43,10 @@ enum LogoArt {
         ]
     }
 
-    /// The logo as a picture, 30 x 16.
+    /// Rows above the banana that hold the letters.
+    static let letterRows = 5
+
+    /// The logo as a picture, 30 x 21.
     static func canvas() -> PixelCanvas {
         PixelSprite(banana, colors: colors).canvas()
     }
@@ -46,8 +54,8 @@ enum LogoArt {
     /// Just the banana, without the letters, for small places like race cards.
     static func plainBanana() -> PixelCanvas {
         var colors = colors
-        colors["k"] = Palette.banana
-        colors["W"] = Palette.banana
-        return PixelSprite(banana, colors: colors).canvas()
+        colors["k"] = nil
+        colors["W"] = nil
+        return PixelSprite(Array(banana.dropFirst(letterRows)), colors: colors).canvas()
     }
 }

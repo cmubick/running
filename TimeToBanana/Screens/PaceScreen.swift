@@ -11,6 +11,7 @@ import SwiftUI
 
 struct PaceScreen: View {
     @Environment(AppModel.self) private var app
+    @Environment(JournalModel.self) private var journal
     @State private var kind: PaceInput = .pacePerMile
     @State private var text = ""
     @State private var loaded = false
@@ -103,6 +104,23 @@ struct PaceScreen: View {
                 }
                 .accessibilityLabel("Input type: \(kind.name.capitalized)")
 
+                if !journal.records.isEmpty {
+                    Menu {
+                        ForEach(journal.records, id: \.distance) { record in
+                            Button("\(record.distance.name.capitalized) PR · \(PaceMath.time(record.seconds))") {
+                                Haptics.tick()
+                                kind = record.distance.paceInput
+                                text = TimeDigitsField.digits(for: record.seconds)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            PixelImage(canvas: MiscArt.medalCanvas(), scale: 1)
+                            PixelText("START FROM MY PR", scale: 1, color: Palette.banana)
+                        }
+                    }
+                    .accessibilityLabel("Start from one of my personal records")
+                }
                 ZStack(alignment: .leading) {
                     // What's shown: the digits with their colons, in big pixels.
                     HStack {
@@ -181,28 +199,22 @@ struct PaceScreen: View {
     }
 
     private func estimates(speed: Double) -> some View {
-        @Bindable var app = app
-        let dynamic = app.settings.dynamicPacing && kind.isRace
-        let rows = PaceMath.estimates(input: kind, speed: speed, dynamic: dynamic,
-                                      k: PaceMath.fatigue(settings: app.settings), unit: app.settings.distanceUnit)
+        let k = PaceMath.fatigue(settings: app.settings)
+        let rows = PaceMath.estimates(input: kind, speed: speed, k: k, unit: app.settings.distanceUnit)
         let unit = app.settings.distanceUnit == .miles ? "/MI" : "/KM"
+        let source = kind.isRace ? "FROM YOUR \(kind.short) TIME" : "IF YOU CAN RACE A 5K AT THIS PACE"
         return PixelPanel {
             VStack(alignment: .leading, spacing: 8) {
                 PixelText("RACE ESTIMATES", scale: 2, color: Palette.banana)
-                if kind.isRace {
-                    PixelToggleRow(title: "LONGER IS SLOWER", isOn: $app.settings.dynamicPacing)
-                }
-                PixelText(dynamic ? "PREDICTED FROM YOUR \(kind.short) (K = \(String(format: "%.2f", PaceMath.fatigue(settings: app.settings))))"
-                          : "SAME PACE AT EVERY DISTANCE", scale: 1, color: Palette.lightGrey)
+                PixelText("\(source). LONGER RACES ARE SLOWER (K = \(String(format: "%.2f", k))).", scale: 1,
+                          color: Palette.lightGrey)
                 ForEach(rows, id: \.kind) { row in
                     resultRow(label: row.kind.short,
                               value: PaceMath.text(row) + " · " + PaceMath.time(row.pace ?? 0) + unit,
                               highlighted: false)
                 }
-                if dynamic {
-                    PixelText("ESTIMATES ASSUME YOU TRAINED FOR THE DISTANCE. FADE MORE? RAISE K ON ME.", scale: 1,
-                              color: Palette.lightGrey)
-                }
+                PixelText("ESTIMATES ASSUME YOU TRAINED FOR THE DISTANCE. FADE MORE OR LESS? CHANGE K ON ME.", scale: 1,
+                          color: Palette.lightGrey)
             }
         }
     }

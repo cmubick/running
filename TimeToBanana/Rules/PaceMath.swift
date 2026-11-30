@@ -184,18 +184,21 @@ nonisolated enum PaceMath {
         }
     }
 
-    /// Finish times at the other race distances, each with its pace per `unit`.
-    /// A race-time input with dynamic pacing uses Riegel; anything else holds the same pace.
-    static func estimates(input: PaceInput, speed: Double, dynamic: Bool, k: Double, unit: DistanceUnit) -> [PaceRow] {
-        let races = PaceInput.races.filter { $0 != input }
-        return races.compactMap { race in
+    /// The race an input predicts from: the race itself for a race time, or a 5K
+    /// run at that pace for a pace or speed (a pace you could hold for a 5K).
+    static func anchor(for input: PaceInput) -> PaceInput {
+        input.isRace ? input : .fiveK
+    }
+
+    /// Predicted finish times at the other race distances, each with its pace per
+    /// `unit`. Longer races are slower: Riegel's formula from the anchor race. A k
+    /// of 1.00 holds the same pace everywhere.
+    static func estimates(input: PaceInput, speed: Double, k: Double, unit: DistanceUnit) -> [PaceRow] {
+        let from = anchor(for: input)
+        guard let fromMeters = from.raceMeters else { return [] }
+        return PaceInput.races.filter { $0 != from }.compactMap { race in
             guard let meters = race.raceMeters else { return nil }
-            let time: Double
-            if dynamic, let from = input.raceMeters {
-                time = riegel(time: from / speed, from: from, to: meters, k: k)
-            } else {
-                time = meters / speed
-            }
+            let time = riegel(time: fromMeters / speed, from: fromMeters, to: meters, k: k)
             return PaceRow(kind: race, value: time, pace: time / (meters / unit.meters))
         }
     }
