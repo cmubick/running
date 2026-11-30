@@ -1,13 +1,17 @@
-# Runner app: v1 requirements
+# Time to Banana: v1 requirements
 
-Draft, 2026-11-30. Working name until we pick one (see [Name](#name)).
+Draft, 2026-11-30. Updated the same day with Chris's answers to the first round
+of open questions.
+
+**Time to Banana: Runner Tools** (TTB for short).
 
 A free, 8-bit runner support app for iPhone, then Android. It is a small box of
 tools that each do one job well and look like they came out of an NES cartridge.
 v1 ships three tools: **What to Wear**, **Pace Calculator** and **Run Journal**.
 
 Where this doc says "default" or "guess", it filled a gap you didn't specify.
-Change anything freely. The open questions are at the end.
+Change anything freely. The decisions so far and the questions still open are
+at the end.
 
 ---
 
@@ -30,7 +34,7 @@ accounts, a calendar, goals, training plans (see [Backlog](#8-backlog)).
 
 ## 2. App shape
 
-- **Platform:** iPhone first (iOS 17 and later, a guess). iPad runs it as an
+- **Platform:** iPhone first, **iOS 17 and later** (decided). iPad runs it as an
   iPhone app. Android follows (Android 8.0 and later, like Skate).
 - **Orientation:** portrait. Unlike Skate, this is a one-hand utility.
 - **Navigation:** a pixel-art tab bar with three tabs, plus settings:
@@ -74,10 +78,11 @@ avatar is dressed in the suggested outfit. Under it:
 - **Change location:** search by city or postal code. The last 5 places searched
   are kept as quick picks, and the user can star favorites (a guess). "Current
   location" is always the first choice.
-- **Change time:** "NOW" by default, or pick a time from the hourly forecast:
-  later today, or up to the next 7 days (a guess at how far ahead is useful).
-  Picking a different place and time together covers "what do I wear for my race
-  in Boston on Sunday at 7 AM".
+- **Change time:** "NOW" by default. The user can pick **any date and time**,
+  and the app gets the weather for that moment (decided). Picking a different
+  place and time together covers "what do I wear for my race in Boston on Sunday
+  at 7 AM". How sure the app can be depends on how far out the date is; see
+  3.3.
 - The chosen place and time stay until the user changes them or leaves the app
   for more than an hour, after which it goes back to current location and now (a
   guess, so stale picks don't fool anyone).
@@ -91,12 +96,49 @@ avatar is dressed in the suggested outfit. Under it:
   Developer membership (500,000 calls a month free), needs no server, and needs
   no API key in the app. It requires the Apple Weather mark and a legal link on
   screen, which we can tuck under the weather line.
-- **Source on Android:** WeatherKit's REST API needs a signed token from a
-  server, which we don't otherwise need. Decide at port time between a tiny
-  token server and another provider (see open question 4). Keep the weather
-  fetch behind one small interface so the rest of the app doesn't care.
+- **Source on Android:** WeatherKit's REST API, with tokens from a **small token
+  server** we run (decided). The server signs short-lived WeatherKit tokens, and
+  also holds the keys for the long-range sources in 3.3.1, so no key ships in
+  either app. It stores nothing about users and logs no locations. Keep the
+  weather fetch behind one small interface so the rest of the app doesn't care
+  where the data came from.
 - **Caching:** keep a forecast for 30 minutes per place, so flipping between
   tabs doesn't call the service again.
+
+### 3.3.1 Dates more than a week out
+
+Yes, it's possible, with a caveat the screen should be honest about.
+
+| How far out | Where it comes from | What the screen says |
+| --- | --- | --- |
+| Now to 10 days | WeatherKit hourly forecast | The forecast, as today |
+| 11 to 45 days | AccuWeather's long-range daily forecast, through our token server | "LONG-RANGE FORECAST: COULD CHANGE A LOT" |
+| Beyond 45 days | Typical weather for that place and date, from historical averages | "TYPICAL WEATHER FOR THIS DATE" |
+
+What the sources offer (checked 2026-11-30):
+
+- **Apple WeatherKit:** a 10-day forecast. It also has daily statistics,
+  historical averages for each day of the year built from decades of records,
+  but only from 30 days back to 10 days ahead, and only on iOS 18, so it doesn't
+  cover far-off dates for us.
+- **AccuWeather:** daily forecasts of 1, 5, 10, 15, 25, 45 and 90 days, and
+  hourly up to 15 days. This is the "months out" forecast you've seen. Its docs
+  don't say which plans include the long ranges, so check the price before we
+  commit (open question 13). The key would live on the token server, never in
+  the app.
+- **Visual Crossing:** a 15-day forecast, plus historical averages ("typical
+  weather") from 30 years of data for any date. A good fallback for the
+  "beyond 45 days" row, and also works through the token server.
+
+Why the 45-day cutoff (a guess, easy to change): forecasts lose most of their
+skill after about two weeks, so a day-60 "forecast" is close to the long-term
+average anyway. Showing typical weather past 45 days says the same thing more
+honestly. AccuWeather's 90-day range could replace that row if you'd rather.
+
+For a day-level forecast or typical weather, there's no hourly detail, so the
+app estimates the chosen hour from the day's low and high (cool in the
+morning, warmest mid-afternoon) and says "ESTIMATED FOR 7 AM". A race more than
+10 days out gets a "CHECK AGAIN CLOSER TO RACE DAY" nudge on its journal card.
 
 ### 3.4 Clothing catalog
 
@@ -134,6 +176,8 @@ feels**, because you heat up once you're moving. The app turns that into a
      the Wear screen.
 3. Look up the base outfit by run temperature (starting table, °F feels like
    after the adjustments above, to tune):
+
+   Chris has OK'd this table and the defaults in 3.6 as the starting point.
 
    | Feels like | Top | Bottoms | Jacket | Hands | Head |
    | --- | --- | --- | --- | --- | --- |
@@ -183,9 +227,9 @@ On the ME screen:
 
 Like the skater builder in Skate:
 
-- **Body:** two or three base runners (a guess: a mix of looks, like Pat, Sammy
-  and Angie). Plus **skin tone** (at least six), **hair style** (at least six,
-  including a ponytail that bounces) and **hair color**.
+- **Body:** **six default runners** to start from (decided), with a mix of
+  looks. Each can then be changed: **skin tone** (at least six), **hair style**
+  (at least six, including a ponytail that bounces) and **hair color**.
 - **Clothing colors:** the user picks a color for each clothing slot, from the
   same color list as Skate's outfits (black, white, grey, red, orange, yellow,
   green, teal, blue, navy, purple, pink, khaki, brown). The outfit the app
@@ -196,8 +240,13 @@ Like the skater builder in Skate:
 - **Animation:** an idle bounce and a jog-in-place loop on the Wear screen (a
   guess). A shiver when it's cold and a sweat drop when it's hot would be fun
   and cheap.
-- **Angie cameo** (a guess, your call): Angie the dog as an optional running
-  buddy who stands next to the avatar, with her own bandana color.
+- **Running buddy** (decided): a dog who runs with the avatar on the Wear screen,
+  the journal's race cards and the TTB screens. **Angie is the default**, drawn
+  as in Skate. The user can pick from **10 dogs** in all (Angie and nine more), or
+  none. Each dog has a bandana in a color the user picks, and gets weather gear
+  too where it's funny and cheap: a little coat in the cold, a raincoat in the
+  rain. Suggested nine (swap freely): corgi, dachshund, golden retriever, black
+  lab, pug, husky, border collie, greyhound and a scruffy mutt.
 - The avatar also shows up small on the Journal's race cards and the ME button.
 
 ---
@@ -250,9 +299,10 @@ same pace, any distance.
 ### 4.4 Estimates
 
 When the input is a **race time** (400 m, mile, 5K, 10K, half or marathon), show
-estimated finish times for the other race distances. When the input is a pace or
-speed, the estimates use it as the user's 5K pace (a guess; see open question
-6).
+estimated finish times for the other race distances. When the input is a **pace
+or speed**, it is not treated as a race result (decided): every distance uses
+that pace, and the section shows the finish times at that pace. Dynamic pacing
+applies only to race-time inputs.
 
 - **Default: even pace.** As you asked, the default assumes you hold the input
   pace at every distance. In this mode the estimates match the conversions, and
@@ -319,6 +369,9 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
 - **Finish time** (and its pace)
 - **Place:** overall, gender and age group, each optional
 - **Result:** finished, DNF or DNS
+- **TTB, time to banana** (optional, mm:ss, a guess that fits the name): how
+  long from the finish line to a banana. Shown with the pixel banana on the
+  race card. Low is good.
 - **How it felt** and **notes**
 - Beat the goal time: a pixel trophy and a short chiptune jingle.
 
@@ -341,8 +394,12 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   Settings and the avatar go in UserDefaults, like Skate.
 - Saved field names are part of users' data. Never rename them once shipped
   (same rule as Skate).
-- No iCloud sync in v1. Deleting the app deletes the journal; the App Store
-  listing and the ME screen should say so (see open question 8).
+- **On device only** in v1 (decided): no iCloud sync. Deleting the app deletes
+  the journal; the App Store listing and the ME screen should say so.
+- **Entries are manual** in v1 (decided). Apple Health, and Health Connect on
+  Android, come later (see the backlog). Keep the entry model close to what
+  those give (date, distance, duration, type) so imports fit without a
+  migration.
 
 ---
 
@@ -356,17 +413,41 @@ Match Skate. That means:
 - **All art drawn in code** from text sprites, no image files except the app
   icon, which a script draws. Scaled up by whole numbers with nearest-neighbour
   filtering so it stays crisp.
-- **The pixel font needs more characters** than Skate's: lowercase or not
-  (Skate is all caps), digits, `:`, `.`, `/`, `°`, `%`, `+`, `-`, `?`, `!`. User
-  text such as notes and race names may contain anything, so it shows in a
-  readable system font, or in a full pixel font if we draw one (open question 7).
+- **A full pixel font for everything** (decided), including user text like
+  notes and race names. Skate's 5x7 font is caps only with just the characters
+  it needs, so this app draws a fuller one: upper and lower case, digits, and
+  common punctuation and symbols (`:`, `.`, `,`, `/`, `°`, `%`, `+`, `-`, `?`, `!`,
+  `'`, `"`, `&`, `#`, `@`, `(`, `)`), plus accented Latin letters for place and
+  race names. If it isn't readable enough at small sizes or for long notes, fall
+  back to the system font for those. Any character the pixel font doesn't have
+  draws in the system font rather than as `?`.
 - **New art to draw:** every clothing item in 3.4 (as an icon and on the
-  avatar), the runner bodies and hair, weather skies (sun, cloud, rain, snow,
-  fog, wind, night with stars), icons for the tabs, the thermometer, the five
-  feeling faces, the trophy, the race bib, and the app icon.
-- **Sound:** chip-style taps and a few jingles (race added, goal beaten), off by
-  default or following the silent switch (a guess: a utility shouldn't beep in a
-  quiet room). No music in v1.
+  avatar), the six runners and their hair, the 10 dogs and their bandanas and
+  gear, weather skies (sun, cloud, rain, snow, fog, wind, night with stars),
+  icons for the tabs, the thermometer, the five feeling faces, the trophy, the
+  race bib, the banana logo (6.1) and the app icon.
+
+### 6.1 The TTB banana logo
+
+An 8-bit banana, in the same palette and outline style as Skate's art, with
+**TTB** across it in pixel letters. Starting idea (a guess):
+
+- A ripe yellow banana (`Palette.yellow`, with `Palette.gold` for shading and a
+  brown tip and stem), curved like a smile, slightly tilted.
+- "TTB" in bold black pixel capitals with a white drop shadow, set across the
+  middle of the banana.
+- Optional: a tiny finish-line checker strip or a stopwatch hand behind it, if
+  it still reads at small sizes.
+- Used as the **app icon** (drawn by a script, light, dark and tinted, like
+  Skate's `make_icon.swift`), on the launch screen, on the About screen and in
+  the store listings.
+- **Sound:** **off by default** (decided), with a switch on ME. When on, every
+  action has an 8-bit sound, generated in code like Skate's `Sounds.swift`: taps,
+  tab changes, dropdown clicks, toggles, typing digits, swapping a clothing item,
+  saving an entry, deleting, a dog bark when picking a buddy, a race-added
+  jingle, a countdown blip, a race-day fanfare, and a goal-beaten jingle with
+  the trophy. It follows the silent switch and doesn't stop the user's music. No
+  background music in v1.
 - **Haptics:** a light tap on buttons and dropdown changes.
 - **Accessibility:** every pixel icon and button has a VoiceOver label, the
   outfit list reads as text, and the pixel UI scales a step up for larger text
@@ -389,9 +470,15 @@ Following the conventions in Skate:
 - **Android:** Kotlin and Gradle with a plain-Kotlin `rules` module ported file
   for file, and parity tests that check the Kotlin gives the same outfits, paces
   and pictures as the Swift, as Skate does.
-- **Bundle ID:** `com.tuesdaygames.<name>` once the name is picked.
-- **Tip jar:** Skate and the other Tuesday Games apps have one. Free means free,
-  but a tip jar fits (open question 1).
+- **Bundle ID:** `com.tuesdaygames.timetobanana` (a guess from the name).
+- **Tip jar** (decided): yes, like Skate and the other Tuesday Games apps. Three
+  consumable tips (small, medium, large, Skate's prices of $0.99, $2.99 and
+  $4.99), StoreKit 2 on iOS and Google Play Billing on Android. Quieter than
+  Skate's: a button on the ME screen and the About screen, plus a thank-you
+  line after adding race results. Product IDs can't be renamed once created, so
+  pick them carefully when the app record exists.
+- **Token server** (decided): see 3.3. Small and stateless, for example one
+  serverless function. Hosting choice is open (open question 14).
 - **Privacy:** location is used only to get the forecast and is never stored
   off the phone. No analytics. The privacy label should be close to Skate's
   "Data Not Collected", but check how Apple wants WeatherKit's location use
@@ -418,65 +505,68 @@ In rough order:
    notifications).
 8. **Widgets:** today's outfit on the home screen and lock screen; race
    countdown.
-9. **Apple Health / Strava import** to fill the journal automatically.
-10. **iCloud sync and export** (CSV or JSON) of the journal.
-11. **Apple Watch** glance of what to wear.
-12. **More tools:** split calculator, treadmill incline converter, VO2max /
+9. **Apple Health import** (and Health Connect on Android) to fill the journal
+   automatically. Chris wants this eventually. Strava later, maybe.
+10. **TTB leaderboard:** your lowest Times to Banana across races, and a
+    "best banana" badge.
+11. **iCloud sync and export** (CSV or JSON) of the journal.
+12. **Apple Watch** glance of what to wear.
+13. **More tools:** split calculator, treadmill incline converter, VO2max /
     training zones, shoe mileage tracker (pairs well with the journal).
 
 ---
 
 ## 9. Name
 
-Your options, quickly:
+**Time to Banana: Runner Tools** (decided). "Time to Banana" is the name and
+"Runner Tools" the subtitle, which gives search the plain words while the name
+gives the personality. Short form: **TTB**.
 
-- **8-bit Runs.** Short and clear about the style. The catch: "the runs" is
-  slang for an upset stomach, and runners make that joke more than most. It also
-  sounds like a game rather than a tool.
-- **Retro Runner.** Friendly, but it's the kind of name endless-runner games
-  use, so App Store search would bury it among games.
-- **8-bit Runner.** Same problem as Retro Runner: reads as a game.
-- **Runner Tools.** Says what it does and searches well, but it's bland and
-  doesn't hint at the art, which is the thing that makes it different.
+### The story behind the name
 
-**Recommendation:** pair a fun short name with a descriptive subtitle, the way
-Skate is "Skate: Tuesday Games". The App Store gives 30 characters for the name
-and 30 for the subtitle, and both count for search. For example:
+For the About screen, the App Store description and the website. A draft:
 
-- **Pixel Pace** · "Runner tools: wear, pace, log" (my pick: says pixel and
-  running in two words, and pace is a word every runner searches)
-- **Bit Run** · "Retro runner tools"
-- **Run Kit** · "8-bit tools for runners"
-- **Start Line** · "8-bit runner tools"
-- **Tuesday Run Club** · "Runner tools" (ties to Tuesday Games, and lots of run
-  clubs meet on Tuesdays)
+> **What's a Time to Banana?**
+> It's how we rate a race. Forget the medal and the T-shirt: when you cross the
+> finish line, how long does it take to get your hands on a banana? A great race
+> has the bananas waiting right past the timing mat. A bad one sends you on a
+> hunt through the crowd. Low TTB, good race.
+>
+> Time to Banana is a box of free tools to help you get to that next finish
+> line, and the banana after it: what to wear, a pace calculator, and a journal
+> for your races.
 
-I haven't checked which of these are free on the App Store, Google Play or as
-domains. Worth a search before you settle.
+Before submitting, search the App Store and Google Play for "Time to Banana"
+and "TTB" to check nobody else uses them for a running app, and check the
+domain.
 
 ---
 
-## 10. Open questions
+## 10. Decisions and open questions
 
-1. **Tip jar or completely free?** The other apps have one; it costs nothing to
-   the user who ignores it.
-2. **Name:** see section 9.
-3. **iOS version:** 17 and later is assumed (modern SwiftUI). Skate is 16.
-4. **Android weather:** a tiny token server so Android can use WeatherKit too,
-   or another weather provider on Android only?
-5. **Wear thresholds:** are the table and the defaults in 3.5 and 3.6 close to
-   how you dress? You're the first test user.
-6. **Pace or speed input and estimates:** when the user enters a pace (not a
-   race time), should estimates treat it as their 5K pace, or hide the estimates
-   until a race time is entered?
-7. **Fonts for user text:** draw a full pixel font (upper and lower case,
-   punctuation) or show notes and race names in a system font?
-8. **Journal backup:** is "saved on this phone only" OK for v1, or is iCloud
-   sync needed at launch? Losing a race history would hurt.
-9. **Avatar cast:** how many base runners, and should Angie appear as a running
-   buddy?
-10. **Sounds:** on or off by default?
-11. **Weather forecast range:** 7 days ahead for Wear, or just the next 48
-    hours?
-12. **Distance on journal entries:** v1 has no GPS tracking. Is manual entry
-    enough for now?
+### Decided (2026-11-30)
+
+| # | Question | Decision |
+| --- | --- | --- |
+| 1 | Tip jar? | Yes (section 7) |
+| 2 | Name | Time to Banana: Runner Tools, with a TTB banana logo (sections 6.1 and 9) |
+| 3 | iOS version | 17 and later |
+| 4 | Android weather | A token server for WeatherKit (section 3.3) |
+| 5 | Wear table and defaults | Good as written |
+| 6 | Pace or speed input | Not a race time: same pace for every distance, show the finish times (section 4.4) |
+| 7 | Fonts | A full pixel font for everything, with the system font as a fallback (section 6) |
+| 8 | Journal backup | On device only |
+| 9 | Avatar cast | Six default runners; a running buddy picked from 10 dogs, Angie by default (section 3.7) |
+| 10 | Sounds | Off by default, 8-bit sounds for everything (section 6) |
+| 11 | Forecast range | Now by default, any date and time allowed; long range as in section 3.3.1 |
+| 12 | Journal entries | Manual for now; Apple Health and Health Connect later |
+
+### Still open
+
+13. **AccuWeather's price** for the 45-day forecast (or the 90-day one, if we
+    want it instead of typical weather past 45 days). If it's too much, use
+    Visual Crossing's typical weather from day 11 on.
+14. **Where the token server runs** (for example a Cloudflare Worker or an AWS
+    Lambda) and who pays for it. Light use should fit free tiers.
+15. **The nine other dogs:** the list in 3.7 is a suggestion.
+16. **TTB on race results:** keep the optional field in 5.2?
