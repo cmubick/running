@@ -7,6 +7,7 @@ Store and Google Play for "Time to Banana" and "TTB" (requirements section 9).
 
 - **Name (30 max):** Time to Banana: Runner Tools (28)
 - **Subtitle (30 max):** What to wear, pace & journal (28)
+- **Home screen name:** TTB Running (`CFBundleDisplayName`). "Time to Banana" nearly cut off under the icon.
 - **Bundle ID:** com.tuesdaygames.timetobanana
 - **Primary category:** Health & Fitness. **Secondary:** Sports.
 - **Age rating:** 4+. No objectionable content, no web browsing (the race

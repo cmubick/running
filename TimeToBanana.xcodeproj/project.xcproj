@@ -57,7 +57,7 @@
         "DEVELOPMENT_TEAM": "ZYW8AH3KQP",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "TimeToBanana/Info.plist",
-        "INFOPLIST_KEY_CFBundleDisplayName": "Time to Banana",
+        "INFOPLIST_KEY_CFBundleDisplayName": "TTB Running",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.health-fitness",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
         "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Time to Banana uses your location to get the weather where you run. It never leaves your phone except to ask for the forecast.",
