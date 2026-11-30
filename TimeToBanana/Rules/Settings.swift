@@ -1,0 +1,104 @@
+//
+//  Settings.swift
+//  TimeToBanana
+//
+//  Everything the user sets on the ME screen. Saved as one JSON blob in
+//  UserDefaults. The field names are part of users' saved data: never rename
+//  one once it has shipped. New fields need a default, so old saves still load.
+//
+
+import Foundation
+
+/// How warm or cold someone runs, in five steps.
+nonisolated enum RunsWarmth: String, CaseIterable, Codable, Sendable {
+    case veryCold, cold, neutral, hot, veryHot
+
+    var name: String {
+        switch self {
+        case .veryCold: "VERY COLD"
+        case .cold: "COLD"
+        case .neutral: "NEUTRAL"
+        case .hot: "HOT"
+        case .veryHot: "VERY HOT"
+        }
+    }
+}
+
+/// The hat for weather that doesn't call for anything in particular.
+nonisolated enum DefaultHat: String, CaseIterable, Codable, Sendable {
+    case none, cap, visor
+
+    var name: String { self == .none ? "NONE" : rawValue.uppercased() }
+}
+
+/// Which full-length bottoms someone reaches for.
+nonisolated enum LongBottoms: String, CaseIterable, Codable, Sendable {
+    case tights, pants
+
+    var name: String { self == .tights ? "TIGHTS" : "PANTS" }
+}
+
+/// How much running someone has done. Sets the pace fatigue factor until they
+/// move the slider themselves.
+nonisolated enum Experience: String, CaseIterable, Codable, Sendable {
+    case new, regular, seasoned
+
+    var name: String { rawValue.uppercased() }
+}
+
+nonisolated struct AppSettings: Codable, Equatable, Sendable {
+    // Units
+    var temperatureUnit: TemperatureUnit = .regionDefault()
+    var distanceUnit: DistanceUnit = .regionDefault()
+
+    // Sound and feel. Sound is off until the user turns it on.
+    var soundOn = false
+    var hapticsOn = true
+
+    // What to Wear (requirements 3.6). Temperatures are in °F.
+    var runsWarmth: RunsWarmth = .neutral
+    var idealTemperature = 50.0
+    var defaultHat: DefaultHat = .cap
+    var longBottoms: LongBottoms = .tights
+    var shortsDownTo = 45.0
+    var glovesFrom = 44.0
+
+    // Pace (requirements 4.4).
+    var dynamicPacing = false
+    var experience: Experience = .regular
+    /// Set once the user moves the fatigue slider; until then experience decides.
+    var customFatigue: Double?
+
+    init() {}
+
+    // Decoding by hand so a save missing newer fields still loads, with defaults for the rest.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        temperatureUnit = (try? c.decodeIfPresent(TemperatureUnit.self, forKey: .temperatureUnit)) ?? d.temperatureUnit
+        distanceUnit = (try? c.decodeIfPresent(DistanceUnit.self, forKey: .distanceUnit)) ?? d.distanceUnit
+        soundOn = (try? c.decodeIfPresent(Bool.self, forKey: .soundOn)) ?? d.soundOn
+        hapticsOn = (try? c.decodeIfPresent(Bool.self, forKey: .hapticsOn)) ?? d.hapticsOn
+        runsWarmth = (try? c.decodeIfPresent(RunsWarmth.self, forKey: .runsWarmth)) ?? d.runsWarmth
+        idealTemperature = (try? c.decodeIfPresent(Double.self, forKey: .idealTemperature)) ?? d.idealTemperature
+        defaultHat = (try? c.decodeIfPresent(DefaultHat.self, forKey: .defaultHat)) ?? d.defaultHat
+        longBottoms = (try? c.decodeIfPresent(LongBottoms.self, forKey: .longBottoms)) ?? d.longBottoms
+        shortsDownTo = (try? c.decodeIfPresent(Double.self, forKey: .shortsDownTo)) ?? d.shortsDownTo
+        glovesFrom = (try? c.decodeIfPresent(Double.self, forKey: .glovesFrom)) ?? d.glovesFrom
+        dynamicPacing = (try? c.decodeIfPresent(Bool.self, forKey: .dynamicPacing)) ?? d.dynamicPacing
+        experience = (try? c.decodeIfPresent(Experience.self, forKey: .experience)) ?? d.experience
+        customFatigue = try? c.decodeIfPresent(Double.self, forKey: .customFatigue)
+    }
+
+    private static let key = "settings"
+
+    static func load(from defaults: UserDefaults = .standard) -> AppSettings {
+        guard let data = defaults.data(forKey: key),
+              let settings = try? JSONDecoder().decode(AppSettings.self, from: data) else { return AppSettings() }
+        return settings
+    }
+
+    func save(to defaults: UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key) }
+    }
+}

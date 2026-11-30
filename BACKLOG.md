@@ -1,0 +1,60 @@
+# Time to Banana backlog and decisions
+
+The spec is [requirements-v1.md](requirements-v1.md). This file records what
+was decided while building, and what's left.
+
+## Decisions while building
+
+- **2026-11-29: project scaffold.** SwiftUI app, iOS 17+, iPhone only, portrait.
+  Same Xcode project format and build settings as Skate (default MainActor
+  isolation, Swift Testing). Target and folder are `TimeToBanana`.
+- **Tip product IDs:** `timetobanana.tip.small/.medium/.large`. Skate's
+  `com.tuesdaygames.*tip` IDs are taken account-wide.
+- **Pixel font:** an 11-row cell (accents, 7-row letters, descenders). Text the
+  font can't draw falls back to the system font per character run.
+- **Outfit table edges:** 80 °F and up gets a singlet, 70 to 79 a short sleeve
+  ("singlet or short sleeve" in the table). At 70+ the hat is a cap unless the
+  default hat is the visor. Light gloves are left out at 45 to 49 (the table
+  says optional) unless "gloves from" is that warm. Rain at 50 °F or below with
+  no jacket in the table gets a rain jacket; above 50, an optional one.
+- **Swaps:** each line has − and + buttons (cooler, warmer), for this run only.
+  Head, jacket and gloves always show ("NO GLOVES") so they can be swapped back.
+- **Past 10 days:** with no long-range source yet, the Wear tab says there's no
+  forecast that far out. Plugging in AccuWeather or Visual Crossing is one
+  `LongRangeWeatherSource` or `TypicalWeatherSource` in `WearModel`.
+- **Buddy gear:** a coat below 35 °F feels like, a raincoat when it's wet. The
+  coat is the bandana color, darker.
+- **Run type** is a row of buttons on the Wear tab (EASY, WORKOUT, LONG, RACE).
+- **Journal race places:** a city typed on the race is looked up with Apple's
+  geocoder when saved; WHAT TO WEAR on a race card appears once the race is
+  within 10 days and sets the Wear tab to that city and start time.
+- **Race done:** after adding results, a sheet shows the trophy (goal beaten) or
+  the logo, with the thank-you and the tip jar, as the spec's quiet tip ask.
+- **Logo:** the TTB letters are ringed in white rather than only drop-shadowed,
+  so they read on the banana at icon size. Easy to change in `LogoArt.swift`
+  and `make_icon.swift`.
+
+## Open questions (built behind seams, not blocking)
+
+13. AccuWeather price for 11 to 45 days out.
+14. Where the token server runs (needed for Android and for long-range sources).
+15. The nine dogs besides Angie.
+16. Keep the optional TTB field on race results?
+
+## v1 to do
+
+- [x] Scaffold: project, tabs, pixel canvas and font, logo and icon, settings,
+      sounds, haptics, tip jar
+- [x] Art: runners and hair, every clothing item (icon and on the avatar),
+      10 dogs with bandanas and gear, skies, thermometer, faces, trophy, bib
+- [x] What to Wear: weather (WeatherKit), outfit rules and tests, location and
+      time picking, the screen
+- [x] Pace Calculator: the math and tests, the screen
+- [x] Run Journal: entries, races, pinned upcoming races, results, saving
+- [x] ME: avatar builder, buddy picker, Wear and Pace settings
+- [x] docs/ support and privacy pages, AppStore/listing.md (drafts)
+- [ ] **Chris:** enable WeatherKit on the App ID (App Services and
+      Capabilities), then check real forecasts on a phone
+- [ ] Turn on GitHub Pages for `main` → `/docs` once the repo is public
+- [ ] App Store screenshots
+- [ ] Android port with parity tests

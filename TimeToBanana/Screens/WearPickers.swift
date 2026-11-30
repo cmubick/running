@@ -1,0 +1,173 @@
+//
+//  WearPickers.swift
+//  TimeToBanana
+//
+//  Changing where and when on the Wear tab. Places: current location first,
+//  then starred and recent places, then a search by city or postal code.
+//  Time: now, or any date and time up to 10 days ahead (as far as forecasts go).
+//
+
+import SwiftUI
+
+struct PlacePicker: View {
+    @Environment(WearModel.self) private var wear
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [Place] = []
+    @State private var searching = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SheetHeader(title: "WHERE?") { dismiss() }
+            TextField("City or postal code", text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 17, weight: .bold, design: .monospaced))
+                .foregroundStyle(Palette.white.color)
+                .padding(10)
+                .background(Palette.panel.color)
+                .overlay(Rectangle().stroke(Palette.panelLight.color, lineWidth: 3))
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .onSubmit { Task { await search() } }
+                .task(id: query) {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    await search()
+                }
+                .padding(.horizontal, 16)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if wear.locationService.status != .denied {
+                        row(nil, label: "CURRENT LOCATION")
+                    }
+                    if !results.isEmpty {
+                        PixelText("FOUND", scale: 2, color: Palette.banana)
+                        ForEach(results, id: \.self) { row($0, label: $0.name) }
+                    } else if searching {
+                        PixelText("LOOKING...", scale: 2, color: Palette.lightGrey)
+                    } else if query.count >= 2 {
+                        PixelText("NO PLACES FOUND", scale: 2, color: Palette.lightGrey)
+                    }
+                    if !wear.savedPlaces.quickPicks.isEmpty {
+                        PixelText("YOUR PLACES", scale: 2, color: Palette.banana)
+                            .padding(.top, 8)
+                        ForEach(wear.savedPlaces.quickPicks, id: \.self) { place in
+                            HStack {
+                                row(place, label: place.name)
+                                Button {
+                                    Haptics.tick()
+                                    wear.savedPlaces.toggleFavorite(place)
+                                } label: {
+                                    PixelText(wear.savedPlaces.isFavorite(place) ? "★" : "☆", scale: 2,
+                                              color: Palette.banana)
+                                }
+                                .accessibilityLabel(wear.savedPlaces.isFavorite(place) ? "Unstar" : "Star")
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .background(Palette.night.color.ignoresSafeArea())
+        .presentationDetents([.large])
+    }
+
+    private func row(_ place: Place?, label: String) -> some View {
+        Button {
+            app.feedback()
+            Task { await wear.pick(place) }
+            dismiss()
+        } label: {
+            HStack(spacing: 6) {
+                PixelImage(canvas: MiscArt.icon(MiscArt.pin), scale: 2)
+                PixelText(label, scale: 2)
+                Spacer()
+            }
+        }
+        .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
+    }
+
+    private func search() async {
+        guard query.trimmingCharacters(in: .whitespaces).count >= 2 else {
+            results = []
+            return
+        }
+        searching = true
+        results = await wear.locationService.search(query)
+        searching = false
+    }
+}
+
+struct TimePicker: View {
+    @Environment(WearModel.self) private var wear
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date()
+
+    /// The end of the last day with an hourly forecast.
+    private var latest: Date {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: Date())
+        let end = calendar.date(byAdding: .day, value: Tuning.hourlyDays + 1, to: start) ?? Date()
+        return end.addingTimeInterval(-60)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SheetHeader(title: "WHEN?") { dismiss() }
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    app.feedback()
+                    Task { await wear.pick(date: nil) }
+                    dismiss()
+                } label: {
+                    PixelText("NOW", scale: 2).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PixelButtonStyle())
+                PixelText("OR PICK A DAY AND TIME", scale: 2, color: Palette.banana)
+                DatePicker("Run time", selection: $date, in: Date()...latest, displayedComponents: [.date, .hourAndMinute])
+                    .datePickerStyle(.graphical)
+                    .tint(Palette.banana.color)
+                    .labelsHidden()
+                    .colorScheme(.dark)
+                Button {
+                    app.feedback()
+                    Task { await wear.pick(date: date) }
+                    dismiss()
+                } label: {
+                    PixelText("USE \(Format.when(date))", scale: 2).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
+                PixelText("FORECASTS GO 10 DAYS AHEAD.", scale: 1, color: Palette.lightGrey)
+            }
+            .padding(.horizontal, 16)
+            Spacer()
+        }
+        .background(Palette.night.color.ignoresSafeArea())
+        .onAppear { date = min(wear.date ?? Date(), latest) }
+    }
+}
+
+/// A sheet's title with a DONE button.
+struct SheetHeader: View {
+    let title: String
+    let done: () -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        HStack {
+            PixelText(title, scale: 3, color: Palette.banana)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button {
+                app.feedback()
+                done()
+            } label: {
+                PixelText("DONE", scale: 2)
+            }
+            .buttonStyle(PixelButtonStyle())
+        }
+        .padding(16)
+    }
+}

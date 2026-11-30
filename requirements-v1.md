@@ -1,7 +1,7 @@
 # Time to Banana: v1 requirements
 
-Draft, 2026-11-30. Updated the same day with Chris's answers to the first round
-of open questions.
+Draft, 2026-11-30. Updated the same day with Chris's answers to both rounds of
+open questions.
 
 **Time to Banana: Runner Tools** (TTB for short).
 
@@ -78,11 +78,10 @@ avatar is dressed in the suggested outfit. Under it:
 - **Change location:** search by city or postal code. The last 5 places searched
   are kept as quick picks, and the user can star favorites (a guess). "Current
   location" is always the first choice.
-- **Change time:** "NOW" by default. The user can pick **any date and time**,
-  and the app gets the weather for that moment (decided). Picking a different
-  place and time together covers "what do I wear for my race in Boston on Sunday
-  at 7 AM". How sure the app can be depends on how far out the date is; see
-  3.3.
+- **Change time:** "NOW" by default. The user can pick **any date and time
+  up to 10 days ahead** (decided), and the app gets the weather for that
+  moment. Picking a different place and time together covers "what do I wear
+  for my race in Boston on Sunday at 7 AM". See 3.3.1.
 - The chosen place and time stay until the user changes them or leaves the app
   for more than an hour, after which it goes back to current location and now (a
   guess, so stale picks don't fool anyone).
@@ -477,8 +476,8 @@ Following the conventions in Skate:
   Skate's: a button on the ME screen and the About screen, plus a thank-you
   line after adding race results. Product IDs can't be renamed once created, so
   pick them carefully when the app record exists.
-- **Token server** (decided): see 3.3. Small and stateless, for example one
-  serverless function. Hosting choice is open (open question 14).
+- **Token server** (decided): see 3.3. Small and stateless: one AWS Lambda on
+  Chris's AWS account. Needed for the Android version.
 - **Privacy:** location is used only to get the forecast and is never stored
   off the phone. No analytics. The privacy label should be close to Skate's
   "Data Not Collected", but check how Apple wants WeatherKit's location use

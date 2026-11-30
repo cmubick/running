@@ -1,0 +1,75 @@
+//
+//  JournalModel.swift
+//  TimeToBanana
+//
+//  The journal, loaded from its file and saved after every change.
+//
+
+import Foundation
+import Observation
+
+@Observable
+final class JournalModel {
+    private(set) var journal: Journal
+    private(set) var saveFailed = false
+    @ObservationIgnored private let url: URL
+
+    init(url: URL = JournalFile.url) {
+        self.url = url
+        journal = JournalFile.load(from: url)
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "sampleJournal") { journal = JournalModel.sample() }
+        #endif
+    }
+
+    #if DEBUG
+    /// A journal to look at, for screenshots: `-sampleJournal YES`. Not saved unless edited.
+    static func sample(now: Date = Date()) -> Journal {
+        let calendar = Calendar.current
+        func day(_ offset: Int, _ hour: Int = 7) -> Date {
+            let base = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: now) ?? now
+            return calendar.date(byAdding: .day, value: offset, to: base) ?? now
+        }
+        let portland = Place(name: "PORTLAND, OR", latitude: 45.52, longitude: -122.68)
+        var journal = Journal()
+        journal.save(JournalEntry(date: day(12, 8), race: RaceInfo(name: "Holiday Half", distance: .half, place: portland,
+                                                                  goalSeconds: 6300)))
+        journal.save(JournalEntry(date: day(4, 9), race: RaceInfo(name: "Turkey Trot", distance: .fiveK, place: portland,
+                                                                  goalSeconds: 1380)))
+        journal.save(JournalEntry(date: day(-1), title: "Easy loop", distanceMeters: Units.metersPerMile * 4.2,
+                                  durationSeconds: 2310, feeling: 3, notes: "Legs felt fresh."))
+        journal.save(JournalEntry(date: day(-3), title: "Hills", distanceMeters: Units.metersPerMile * 6,
+                                  durationSeconds: 3420, feeling: 1))
+        var result = RaceResult(finishSeconds: 2680, overallPlace: 48, genderPlace: 30, ageGroupPlace: 5,
+                                bananaSeconds: 95)
+        result.outcome = .finished
+        journal.save(JournalEntry(date: day(-20, 8), feeling: 4,
+                                  race: RaceInfo(name: "Shamrock Run", distance: .tenK, goalSeconds: 2700,
+                                                 result: result)))
+        return journal
+    }
+    #endif
+
+    func save(_ entry: JournalEntry) {
+        journal.save(entry)
+        write()
+    }
+
+    func delete(_ id: UUID) {
+        journal.delete(id)
+        write()
+    }
+
+    func entry(_ id: UUID) -> JournalEntry? {
+        journal.entries.first { $0.id == id }
+    }
+
+    private func write() {
+        do {
+            try JournalFile.save(journal, to: url)
+            saveFailed = false
+        } catch {
+            saveFailed = true
+        }
+    }
+}

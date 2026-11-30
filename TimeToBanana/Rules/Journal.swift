@@ -1,0 +1,240 @@
+//
+//  Journal.swift
+//  TimeToBanana
+//
+//  The Run Journal (requirements 5): runs and races, newest first, with
+//  upcoming races pinned above. Saved on the phone as one JSON file. The
+//  field names are part of users' data: never rename one once shipped. The
+//  entry keeps to what Apple Health and Health Connect give (date, distance,
+//  duration, type) so imports fit later without a migration.
+//
+
+import Foundation
+
+nonisolated enum RaceDistance: Codable, Equatable, Hashable, Sendable {
+    case fiveK, tenK, half, marathon
+    case custom(meters: Double)
+
+    var meters: Double {
+        switch self {
+        case .fiveK: 5000
+        case .tenK: 10000
+        case .half: 21097.5
+        case .marathon: 42195
+        case .custom(let meters): meters
+        }
+    }
+
+    func name(_ unit: DistanceUnit) -> String {
+        switch self {
+        case .fiveK: "5K"
+        case .tenK: "10K"
+        case .half: "HALF MARATHON"
+        case .marathon: "MARATHON"
+        case .custom(let meters): JournalFormat.distance(meters, unit)
+        }
+    }
+
+    static let standard: [RaceDistance] = [.fiveK, .tenK, .half, .marathon]
+}
+
+nonisolated enum RaceOutcome: String, Codable, CaseIterable, Sendable {
+    case finished, dnf, dns
+
+    var name: String { self == .finished ? "FINISHED" : rawValue.uppercased() }
+}
+
+nonisolated struct RaceResult: Codable, Equatable, Sendable {
+    var outcome: RaceOutcome = .finished
+    var finishSeconds: Double?
+    var overallPlace: Int?
+    var genderPlace: Int?
+    var ageGroupPlace: Int?
+    /// Time to banana: finish line to banana in hand, in seconds. Optional; Chris chose to keep it.
+    var bananaSeconds: Double?
+}
+
+nonisolated struct RaceInfo: Codable, Equatable, Sendable {
+    var name: String
+    var distance: RaceDistance
+    /// A city, for "what to wear" on race morning.
+    var place: Place?
+    var goalSeconds: Double?
+    var link: String?
+    var result: RaceResult?
+    /// The runner took it off the pinned list without adding results.
+    var dismissed = false
+}
+
+/// What the Wear tab showed, copied onto an entry with "add today's weather".
+nonisolated struct EntryWeather: Codable, Equatable, Sendable {
+    var temperature: Double
+    var feelsLike: Double
+    var condition: WeatherCondition
+    var outfit: Outfit
+}
+
+nonisolated struct JournalEntry: Codable, Equatable, Identifiable, Sendable {
+    var id = UUID()
+    var date: Date
+    /// False when only the day matters.
+    var hasTime = true
+    var title: String = ""
+    var distanceMeters: Double?
+    var durationSeconds: Double?
+    /// 0 (awful) to 4 (great), or nil.
+    var feeling: Int?
+    var notes: String = ""
+    var weather: EntryWeather?
+    /// Set for races, the only special kind of entry in v1.
+    var race: RaceInfo?
+
+    var isRace: Bool { race != nil }
+
+    /// The name to show: the title, else the race name, else "Run".
+    var displayTitle: String {
+        if !title.trimmingCharacters(in: .whitespaces).isEmpty { return title }
+        if let race, !race.name.isEmpty { return race.name }
+        return "Run"
+    }
+
+    /// Seconds per `unit`, when there's a distance and a time.
+    func pace(_ unit: DistanceUnit) -> Double? {
+        let seconds = race?.result?.finishSeconds ?? durationSeconds
+        let meters = race?.distance.meters ?? distanceMeters
+        guard let seconds, let meters, meters > 0, seconds > 0 else { return nil }
+        return seconds / (meters / unit.meters)
+    }
+}
+
+nonisolated enum RaceStatus: Equatable, Sendable {
+    case upcoming
+    /// Race day has come; results not in yet.
+    case awaitingResults
+    case done
+}
+
+nonisolated struct Journal: Codable, Equatable, Sendable {
+    var entries: [JournalEntry] = []
+    /// The file's format, for changes later.
+    var version = 1
+
+    static let pinnedShown = 3
+
+    static func status(of entry: JournalEntry, now: Date = Date(), calendar: Calendar = .current) -> RaceStatus? {
+        guard let race = entry.race else { return nil }
+        if race.result != nil { return .done }
+        return calendar.startOfDay(for: now) < calendar.startOfDay(for: entry.date) ? .upcoming : .awaitingResults
+    }
+
+    /// Races pinned at the top: upcoming or waiting for results, soonest first.
+    func pinned(now: Date = Date(), calendar: Calendar = .current) -> [JournalEntry] {
+        entries.filter { entry in
+            guard let race = entry.race, !race.dismissed else { return false }
+            return Journal.status(of: entry, now: now, calendar: calendar) != .done
+        }
+        .sorted { $0.date < $1.date }
+    }
+
+    /// Everything else, newest first.
+    func list(now: Date = Date(), calendar: Calendar = .current) -> [JournalEntry] {
+        let pinnedIDs = Set(pinned(now: now, calendar: calendar).map(\.id))
+        return entries.filter { !pinnedIDs.contains($0.id) }.sorted { $0.date > $1.date }
+    }
+
+    mutating func save(_ entry: JournalEntry) {
+        if let index = entries.firstIndex(where: { $0.id == entry.id }) {
+            entries[index] = entry
+        } else {
+            entries.append(entry)
+        }
+    }
+
+    mutating func delete(_ id: UUID) {
+        entries.removeAll { $0.id == id }
+    }
+
+    /// "12 DAYS TO GO", "TOMORROW!", "RACE DAY!", or "HOW DID IT GO?" once it's passed.
+    static func countdown(to date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let days = ForecastRouter.daysOut(from: now, to: date, calendar: calendar)
+        switch days {
+        case ..<0: return "HOW DID IT GO?"
+        case 0: return "RACE DAY!"
+        case 1: return "TOMORROW!"
+        default: return "\(days) DAYS TO GO"
+        }
+    }
+
+    /// True when a finish time beat the goal.
+    static func beatGoal(_ race: RaceInfo) -> Bool {
+        guard let goal = race.goalSeconds, let finish = race.result?.finishSeconds,
+              race.result?.outcome == .finished else { return false }
+        return finish < goal
+    }
+}
+
+/// Reading and writing the journal file in the app's support folder.
+nonisolated enum JournalFile {
+    static var url: URL {
+        let folder = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                   appropriateFor: nil, create: true))
+            ?? FileManager.default.temporaryDirectory
+        return folder.appendingPathComponent("journal.json")
+    }
+
+    static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }()
+
+    static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }()
+
+    static func load(from url: URL = url) -> Journal {
+        guard let data = try? Data(contentsOf: url),
+              let journal = try? decoder.decode(Journal.self, from: data) else { return Journal() }
+        return journal
+    }
+
+    static func save(_ journal: Journal, to url: URL = url) throws {
+        let data = try encoder.encode(journal)
+        try data.write(to: url, options: [.atomic])
+    }
+}
+
+nonisolated enum JournalFormat {
+    /// "5.0 MI", "10 KM", "13.1 MI".
+    static func distance(_ meters: Double, _ unit: DistanceUnit) -> String {
+        let value = meters / unit.meters
+        let rounded = (value * 10).rounded() / 10
+        let text = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+        return "\(text) \(unit.short)"
+    }
+
+    /// "8:03/MI".
+    static func pace(_ secondsPerUnit: Double, _ unit: DistanceUnit) -> String {
+        PaceMath.time(secondsPerUnit) + "/" + (unit == .miles ? "MI" : "KM")
+    }
+
+    /// "1ST", "22ND", "103RD".
+    static func ordinal(_ number: Int) -> String {
+        let tens = number % 100
+        let suffix: String
+        if (11...13).contains(tens) {
+            suffix = "TH"
+        } else {
+            switch number % 10 {
+            case 1: suffix = "ST"
+            case 2: suffix = "ND"
+            case 3: suffix = "RD"
+            default: suffix = "TH"
+            }
+        }
+        return "\(number)\(suffix)"
+    }
+}

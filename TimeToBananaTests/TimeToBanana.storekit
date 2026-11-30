@@ -1,0 +1,57 @@
+{
+  "identifier": "7B2A61C0",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "8100000002",
+      "localizations": [
+        {
+          "description": "A small thank-you to Time to Banana.",
+          "displayName": "Small tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "timetobanana.tip.small",
+      "referenceName": "Small tip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "2.99",
+      "familyShareable": false,
+      "internalID": "8100000003",
+      "localizations": [
+        {
+          "description": "A generous thank-you to Time to Banana.",
+          "displayName": "Generous tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "timetobanana.tip.medium",
+      "referenceName": "Generous tip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "8100000004",
+      "localizations": [
+        {
+          "description": "A very generous thank-you to Time to Banana.",
+          "displayName": "Big tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "timetobanana.tip.large",
+      "referenceName": "Big tip",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {},
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

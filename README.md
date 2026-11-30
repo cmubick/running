@@ -1,4 +1,203 @@
-# running
-Mobile runner support app
+# Time to Banana: Runner Tools
 
-See [requirements-v1.md](requirements-v1.md) for the v1 requirements.
+A free, 8-bit box of tools for runners, for iPhone (Android later). Made by
+Tuesday Games. Short name **TTB**.
+
+v1 has three tools: **What to Wear**, a **Pace Calculator** and a **Run
+Journal** with races. No account, no ads, no tracking: everything is saved on
+the phone. The full v1 spec is [requirements-v1.md](requirements-v1.md);
+decisions made while building are in [BACKLOG.md](BACKLOG.md).
+
+- **Platform:** iOS 17 and later, iPhone, portrait only.
+- **Framework:** **SwiftUI**, with every picture drawn in code into a pixel
+  canvas and shown scaled up by whole numbers with no smoothing. No third-party
+  code: no Swift packages, no CocoaPods.
+- **Language:** Swift. Tests use **Swift Testing**.
+- **Art and sound:** all drawn and generated **in code**, the Skate way. The
+  repo has no image or audio files apart from the app icon, which a script
+  also draws.
+- **Bundle ID:** `com.tuesdaygames.timetobanana`, team `ZYW8AH3KQP`.
+- **License:** MIT (see `LICENSE`).
+
+---
+
+## Quick start
+
+1. Open `TimeToBanana.xcodeproj` in Xcode. It was last built with **Xcode 27.2**.
+2. Pick the **TimeToBanana** scheme and an iPhone, real or simulator, and run.
+3. To run the tests: **Product > Test**, or from the command line:
+
+   ```sh
+   xcodebuild -project TimeToBanana.xcodeproj -scheme TimeToBanana \
+     -destination 'platform=iOS Simulator,name=iPhone 17' test
+   ```
+
+**Tips from Xcode:** the shared scheme's **Run > Options > StoreKit
+Configuration** points at `TimeToBananaTests/TimeToBanana.storekit`, a local
+test store, so the tip jar works from Xcode before App Store Connect has the
+products.
+
+**Debug launch arguments** (Run > Arguments in the scheme, or after the bundle
+ID in `xcrun simctl launch`). They only work in debug builds:
+
+- `-gallery YES` shows every picture in the app on one page (`-gallerySkip 1`
+  or `2` starts at the dogs or the icons).
+- `-fakeWeather rain` uses made-up weather instead of WeatherKit: `clear`,
+  `hot`, `cold`, `snow`, `rain`, `wind`, `night` or `fog`.
+- `-sampleJournal YES` fills the journal with sample runs and races (not saved
+  unless you edit one).
+
+**WeatherKit** needs the capability on the App ID before real forecasts work:
+enable WeatherKit under both App Services and Capabilities for
+`com.tuesdaygames.timetobanana` in Certificates, Identifiers & Profiles, then
+rebuild. Until then the Wear tab says it can't get the weather (use
+`-fakeWeather` meanwhile).
+
+---
+
+## The tools
+
+### What to Wear
+
+`Rules/OutfitPicker.swift` follows requirements 3.5: feels like, plus the
+runner's hot/cold offset (±5 or ±10 °F) and the run type (+5 for workouts and
+races), looked up in the outfit table, then the runner's own lines (shorts down
+to, gloves from, default hat, tights or pants), then rain, wind, sun, dark and
+heat. Every number is in `Rules/Tuning.swift`, and every row has a test.
+`Rules/Weather.swift` holds the weather model and `ForecastRouter`, which picks
+a source by how far out the date is: WeatherKit (`Services/WeatherKitSource.swift`)
+for 10 days, then long-range and typical-weather sources, which are protocols
+with nothing behind them: forecasts stop at 10 days, so the time picker does
+too. Forecasts are kept 30 minutes per place and hour,
+and the last one is saved so the tab opens offline.
+
+### Pace Calculator
+
+`Rules/PaceMath.swift`: one input in ten kinds, every conversion, and race
+estimates, even pace by default or Riegel's formula (`T2 = T1 x (D2/D1)^k`)
+for race-time inputs with "longer is slower" on. k comes from experience
+(1.08 / 1.06 / 1.05) unless the runner moves the slider. Tested against the
+requirements' 22:00 5K example.
+
+### Run Journal
+
+`Rules/Journal.swift`: runs and races in one JSON file
+(`Application Support/journal.json`), upcoming races pinned soonest first,
+countdowns, results, goals, and the optional Time to Banana. **Never rename a
+saved field.**
+
+---
+
+## Layout
+
+```
+TimeToBanana/
+  TimeToBananaApp.swift   the app; starts the store
+  AppModel.swift          settings (saved on every change) and the current tab
+  RootView.swift          the three tabs, the pixel tab bar, the ME button
+  Rules/                  plain logic, no UI imports, tested. Ported file for file to Kotlin later.
+    Settings.swift        everything on the ME screen, saved as JSON in UserDefaults
+    Units.swift           °F/°C and miles/km, defaulting from the phone's region
+    ColorChoice.swift     Skate's clothing colors
+    Clothing.swift        the clothing catalog and Outfit
+    Runner.swift          the avatar's look, the ten dogs
+    Weather.swift         the weather model, ForecastRouter and its source protocols
+    Tuning.swift          every outfit and forecast number
+    OutfitPicker.swift    what to wear, and why
+    PaceMath.swift        the pace calculator
+    Journal.swift         runs, races and the journal file
+    SavedPlaces.swift     recent and starred places
+    Format.swift          words and numbers for the screens
+  Services/               WeatherKit and location
+  UI/                     drawing and feel
+    PixelArt.swift        Skate's palette, PixelCanvas and PixelSprite
+    PixelFont.swift       the full pixel font (see below)
+    PixelViews.swift      PixelImage, PixelText, pixel buttons and panels
+    LogoArt.swift         the TTB banana
+    TabIcons.swift        WEAR, PACE and JOURNAL icons
+    RunnerArt.swift       the runner avatar, layered clothes, poses
+    DogArt.swift          the ten running buddies
+    ClothingIcons.swift   a 12x12 icon for every item
+    SkyArt.swift          weather skies
+    MiscArt.swift         weather icons, thermometer, faces, trophy
+    Sounds.swift          8-bit sound effects, made in code; off by default
+    Haptics.swift         light taps
+    Store.swift           the tip jar (StoreKit 2)
+  Screens/                WEAR, PACE, JOURNAL and ME, their models and sheets
+docs/                     support and privacy pages (GitHub Pages)
+AppStore/listing.md       draft listing, privacy answers, tip products
+TimeToBananaTests/        Swift Testing tests, and the local StoreKit file
+AppStore/icon/            make_icon.swift draws the app icon
+```
+
+---
+
+## Art
+
+Everything is drawn the Skate way: little text templates where each letter is
+a color, drawn into a `PixelCanvas`, then shown as an image a whole number of
+points per pixel with interpolation off. `PixelImage(canvas:scale:)` shows any
+canvas.
+
+### The pixel font
+
+`PixelFont` is Skate's 5x7 capitals and digits plus lower case, the punctuation
+people type (`: . , / ° % + - ? ! ' " & # @ ( ) ; = * _ [ ] ~`), and accented
+Latin letters (à á â ä ã å è é ê ë ì í î ï ò ó ô ö õ ù ú û ü ñ ç ý ÿ, upper and
+lower case) built from a plain letter and a mark. Each glyph sits in an 11-row
+cell: two rows for accents over capitals, seven for the letter, two for
+descenders.
+
+`PixelText` draws a string in the font and wraps it like normal text. Anything
+the font doesn't have (emoji, other scripts) is drawn in the system font at a
+matching size, never as `?`. Larger accessibility text sizes step the pixels up
+one point.
+
+### The runner and buddies
+
+`RunnerArt` draws the runner from the front with a body template whose letters
+name body parts (head, shoulders, upper arm, shin and so on). Each clothing
+item says which parts it covers, in the user's color for that slot, so every
+mix of items draws from one set of templates. Hair (seven styles, the ponytail
+swings) and hats are small templates over the head; zips, puffy stripes,
+sunglasses, the reflective vest, a race bib and a sweat drop go on last, then a
+one-pixel outline. Poses: standing and two jogging strides.
+
+`DogArt` has the ten buddies side on, two trotting frames, a bandana, and a coat
+or yellow raincoat that recolors the fur over the body.
+
+### The logo and app icon
+
+`LogoArt.banana` is the TTB banana. The app icon is drawn by a script, from the
+same rows plus a finish-line checker strip:
+
+```sh
+cd AppStore/icon
+swift make_icon.swift ../../TimeToBanana/Assets.xcassets/AppIcon.appiconset/AppIcon.png light
+swift make_icon.swift ../../TimeToBanana/Assets.xcassets/AppIcon.appiconset/AppIcon-Dark.png dark
+swift make_icon.swift ../../TimeToBanana/Assets.xcassets/AppIcon.appiconset/AppIcon-Tinted.png tinted
+```
+
+If you change the banana, change it in both `LogoArt.swift` and `make_icon.swift`.
+
+---
+
+## Settings
+
+`AppSettings` is one JSON blob in UserDefaults under `settings`. **Never rename a
+saved field** once it has shipped; new fields need a default so older saves
+still load (the decoder fills in anything missing).
+
+## Sound
+
+Off by default; the switch is on ME. The sounds are made in code by Skate's
+square, triangle and noise synth. The audio session is ambient, so the silent
+switch mutes the app and the user's music keeps playing.
+
+## Store
+
+A tip jar only: `timetobanana.tip.small`, `.medium` and `.large` ($0.99,
+$2.99, $4.99, shown as SMALL / GENEROUS / BIG). Tips unlock nothing. Skate
+already uses `com.tuesdaygames.*tip`, and product IDs can't repeat across an
+account's apps, so this app uses the `<app>.tip.*` pattern from Sevens and
+Mahjong. Create them in App Store Connect with exactly these IDs.

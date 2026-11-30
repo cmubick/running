@@ -1,0 +1,328 @@
+//
+//  JournalScreen.swift
+//  TimeToBanana
+//
+//  The Run Journal (requirements 5): upcoming races pinned on top as cards
+//  with a countdown, then every run and race, newest first. Swipe a row to
+//  delete it (with a confirm); tap to edit.
+//
+
+import SwiftUI
+
+/// Which editor sheet is open.
+enum JournalSheet: Identifiable {
+    case newRun, newRace
+    case edit(UUID)
+    case results(UUID)
+    case celebrate(UUID)
+
+    var id: String {
+        switch self {
+        case .newRun: "run"
+        case .newRace: "race"
+        case .edit(let id): "edit-\(id)"
+        case .results(let id): "results-\(id)"
+        case .celebrate(let id): "celebrate-\(id)"
+        }
+    }
+}
+
+struct JournalScreen: View {
+    @Environment(AppModel.self) private var app
+    @Environment(JournalModel.self) private var journal
+    @State private var sheet: JournalSheet?
+    @State private var deleting: JournalEntry?
+    @State private var showAllPinned = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScreenHeader(title: "JOURNAL")
+            List {
+                Group {
+                    HStack(spacing: 8) {
+                        addButton("+ RUN") { sheet = .newRun }
+                        addButton("+ RACE") { sheet = .newRace }
+                    }
+                    let pinned = journal.journal.pinned()
+                    let shown = showAllPinned ? pinned : Array(pinned.prefix(Journal.pinnedShown))
+                    ForEach(shown) { entry in
+                        RaceCard(entry: entry, sheet: $sheet)
+                    }
+                    if pinned.count > shown.count {
+                        Button {
+                            Haptics.tick()
+                            showAllPinned = true
+                        } label: {
+                            PixelText("+\(pinned.count - shown.count) MORE", scale: 2, color: Palette.banana)
+                        }
+                    }
+                    let list = journal.journal.list()
+                    if list.isEmpty && pinned.isEmpty {
+                        PixelPanel {
+                            VStack(alignment: .leading, spacing: 8) {
+                                PixelText("NOTHING HERE YET", scale: 2, color: Palette.banana)
+                                PixelText("Add a run after you go, or a race you're training for. Everything stays on this phone.",
+                                          scale: 2)
+                            }
+                        }
+                    }
+                    ForEach(list) { entry in
+                        Button {
+                            Haptics.tap()
+                            sheet = .edit(entry.id)
+                        } label: {
+                            EntryRow(entry: entry)
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                deleting = entry
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+        }
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .newRun: EntryEditor(entry: JournalEntry(date: Date()), sheet: $sheet)
+            case .newRace: EntryEditor(entry: JournalEntry(date: nextSaturday(),
+                                                           race: RaceInfo(name: "", distance: .fiveK)), sheet: $sheet)
+            case .edit(let id):
+                if let entry = journal.entry(id) { EntryEditor(entry: entry, sheet: $sheet) }
+            case .results(let id):
+                if let entry = journal.entry(id) { EntryEditor(entry: entry, sheet: $sheet, resultsFirst: true) }
+            case .celebrate(let id):
+                if let entry = journal.entry(id) { RaceDoneSheet(entry: entry) }
+            }
+        }
+        .confirmationDialog("Delete this entry?", isPresented: Binding(get: { deleting != nil },
+                                                                       set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { entry in
+            Button("Delete \(entry.displayTitle)", role: .destructive) {
+                Haptics.warning()
+                Sounds.shared.play(.delete)
+                journal.delete(entry.id)
+            }
+        } message: { _ in
+            Text("It can't be brought back.")
+        }
+        .onAppear(perform: countdownSound)
+    }
+
+    private func addButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            app.feedback()
+            action()
+        } label: {
+            PixelText(title, scale: 2).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PixelButtonStyle())
+    }
+
+    private func nextSaturday() -> Date {
+        let calendar = Calendar.current
+        let next = calendar.nextDate(after: Date(), matching: DateComponents(hour: 8, weekday: 7),
+                                     matchingPolicy: .nextTime) ?? Date()
+        return next
+    }
+
+    /// A blip for a countdown, or a fanfare on race day (once a day).
+    private func countdownSound() {
+        let pinned = journal.journal.pinned()
+        guard let soonest = pinned.first, Journal.status(of: soonest) == .upcoming
+                || Calendar.current.isDateInToday(soonest.date) else { return }
+        if Calendar.current.isDateInToday(soonest.date) {
+            let key = "raceDayFanfare"
+            let today = Format.dayMonth(Date())
+            guard UserDefaults.standard.string(forKey: key) != today else { return }
+            UserDefaults.standard.set(today, forKey: key)
+            Sounds.shared.play(.raceDay)
+        } else {
+            Sounds.shared.play(.countdown)
+        }
+    }
+}
+
+// MARK: - Rows and cards
+
+struct EntryRow: View {
+    let entry: JournalEntry
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let unit = app.settings.distanceUnit
+        PixelPanel {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    PixelText(Format.dayMonth(entry.date) + " · " + Format.weekday(entry.date), scale: 1,
+                              color: Palette.lightGrey)
+                    PixelText(entry.displayTitle, scale: 2, color: entry.isRace ? Palette.banana : Palette.white)
+                    PixelText(details(unit), scale: 1, color: Palette.lightGrey)
+                    if let race = entry.race, let banana = race.result?.bananaSeconds {
+                        HStack(spacing: 4) {
+                            PixelImage(canvas: LogoArt.plainBanana(), scale: 1)
+                            PixelText("TIME TO BANANA " + PaceMath.time(banana), scale: 1, color: Palette.banana)
+                        }
+                    }
+                }
+                Spacer(minLength: 4)
+                VStack(spacing: 4) {
+                    if let race = entry.race, Journal.beatGoal(race) {
+                        PixelImage(canvas: MiscArt.trophyCanvas(), scale: 2, label: "Beat the goal")
+                    }
+                    if let feeling = entry.feeling {
+                        PixelImage(canvas: MiscArt.face(feeling), scale: 2, label: MiscArt.faceNames[feeling].capitalized)
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func details(_ unit: DistanceUnit) -> String {
+        var parts: [String] = []
+        if let race = entry.race {
+            parts.append(race.distance.name(unit))
+            if let result = race.result {
+                if result.outcome != .finished {
+                    parts.append(result.outcome.name)
+                } else if let finish = result.finishSeconds {
+                    parts.append(PaceMath.time(finish))
+                }
+                if let place = result.overallPlace { parts.append(JournalFormat.ordinal(place)) }
+            }
+        } else {
+            if let meters = entry.distanceMeters { parts.append(JournalFormat.distance(meters, unit)) }
+            if let seconds = entry.durationSeconds { parts.append(PaceMath.time(seconds)) }
+        }
+        if let pace = entry.pace(unit), entry.race?.result?.outcome ?? .finished == .finished {
+            parts.append(JournalFormat.pace(pace, unit))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// A pinned race: countdown, the runner in a bib, and what to do next.
+struct RaceCard: View {
+    let entry: JournalEntry
+    @Binding var sheet: JournalSheet?
+    @Environment(AppModel.self) private var app
+    @Environment(WearModel.self) private var wear
+    @Environment(JournalModel.self) private var journal
+
+    var body: some View {
+        let race = entry.race ?? RaceInfo(name: "", distance: .fiveK)
+        let status = Journal.status(of: entry) ?? .upcoming
+        let days = ForecastRouter.daysOut(from: Date(), to: entry.date)
+        PixelPanel(fill: PixelColor(0x2C2448)) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(spacing: 2) {
+                        PixelImage(canvas: runner, scale: 2)
+                        if let buddy = app.look.buddy {
+                            PixelImage(canvas: DogArt.canvas(buddy, bandana: app.look.bandana), scale: 2)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .top) {
+                            PixelText(Journal.countdown(to: entry.date), scale: 2, color: Palette.banana)
+                            Spacer()
+                            if status == .awaitingResults && days < 0 {
+                                Button {
+                                    Haptics.tap()
+                                    var dismissed = entry
+                                    dismissed.race?.dismissed = true
+                                    journal.save(dismissed)
+                                } label: {
+                                    PixelText("X", scale: 2, color: Palette.lightGrey)
+                                }
+                                .accessibilityLabel("Unpin this race")
+                            }
+                        }
+                        PixelText(entry.displayTitle, scale: 2)
+                        PixelText([Format.when(entry.date), race.distance.name(app.settings.distanceUnit)]
+                                    .joined(separator: " · "), scale: 1, color: Palette.lightGrey)
+                        if let goal = race.goalSeconds {
+                            PixelText("GOAL " + PaceMath.time(goal) + " · " + JournalFormat.pace(
+                                goal / (race.distance.meters / app.settings.distanceUnit.meters), app.settings.distanceUnit),
+                                      scale: 1, color: Palette.lightGrey)
+                        }
+                    }
+                }
+                HStack(spacing: 8) {
+                    if status == .awaitingResults {
+                        cardButton("ADD RESULTS", fill: Palette.green, edge: Palette.darkGreen) { sheet = .results(entry.id) }
+                    }
+                    if status == .upcoming || days == 0, let place = race.place, days <= Tuning.hourlyDays {
+                        cardButton("WHAT TO WEAR", fill: Palette.blue, edge: Palette.navyEdge) {
+                            Task { await wear.pick(place); await wear.pick(date: entry.date) }
+                            app.tab = .wear
+                        }
+                    }
+                    cardButton("EDIT", fill: Palette.panelLight, edge: Palette.black) { sheet = .edit(entry.id) }
+                }
+                if status == .upcoming, race.place != nil, days >= Tuning.checkAgainDays {
+                    PixelText("CHECK AGAIN CLOSER TO RACE DAY FOR WHAT TO WEAR", scale: 1, color: Palette.lightGrey)
+                }
+            }
+        }
+    }
+
+    private var runner: PixelCanvas {
+        RunnerArt.canvas(look: app.look, outfit: Outfit(head: app.settings.defaultHat == .visor ? .visor : .cap),
+                         pose: .stand, bib: true)
+    }
+
+    private func cardButton(_ title: String, fill: PixelColor, edge: PixelColor, action: @escaping () -> Void) -> some View {
+        Button {
+            app.feedback()
+            action()
+        } label: {
+            PixelText(title, scale: 1)
+        }
+        .buttonStyle(PixelButtonStyle(fill: fill, edge: edge))
+    }
+}
+
+/// After adding race results: a trophy if the goal fell, and a quiet thank-you.
+struct RaceDoneSheet: View {
+    let entry: JournalEntry
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let beat = entry.race.map(Journal.beatGoal) ?? false
+        VStack(spacing: 16) {
+            SheetHeader(title: beat ? "GOAL BEATEN!" : "NICE RACE!") { dismiss() }
+            if beat {
+                PixelImage(canvas: MiscArt.trophyCanvas(), scale: 8, label: "Trophy")
+            } else {
+                PixelImage(canvas: LogoArt.canvas(), scale: 6, label: "Time to Banana logo")
+            }
+            PixelText(entry.displayTitle, scale: 2, color: Palette.banana)
+            ScrollView {
+                VStack(spacing: 12) {
+                    PixelText("Thanks for running with Time to Banana. If it helped, a tip keeps the bananas coming.",
+                              scale: 2)
+                    TipJarPanel()
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .background(Palette.night.color.ignoresSafeArea())
+        .presentationDetents([.large])
+        .onAppear {
+            if beat {
+                Haptics.success()
+                Sounds.shared.play(.goalBeaten)
+            }
+        }
+    }
+}
