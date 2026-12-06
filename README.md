@@ -128,7 +128,10 @@ nearby make a main street, and towers need solid buildings over a wide area too
 `Rules/Journal.swift`: runs and races in one JSON file
 (`Application Support/journal.json`), upcoming races pinned soonest first,
 countdowns, results, goals, and the optional Time to Banana. **Never rename a
-saved field.** Deleting a run from Health remembers its ID
+saved field.** An outdoor run saved before its GPS route reached Health
+(`RunDetails.isMissingRoute`; the Watch saves the route after the workout)
+is fetched again when its page opens, on syncs for 30 days, and whenever a new
+route arrives (a second observer on workout routes). Deleting a run from Health remembers its ID
 (`deletedHealthIDs`) so sync doesn't bring it back. Pressing and holding a
 personal record marks it not real (`ignoredRecords` on the entry). Best
 efforts skip GPS jumps (`RunAnalysis.despiked`, capped at 9 m/s) and anything

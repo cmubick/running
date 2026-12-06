@@ -245,3 +245,15 @@ struct BadRecordTests {
         #expect(journal.deletedHealthIDs == nil)
     }
 }
+
+struct MissingRouteTests {
+    @Test func anOutdoorRunWithNoRouteIsAskedForAgain() {
+        var details = RunDetails(healthID: "x", start: Date(), durationSeconds: 1800, source: "Watch")
+        #expect(details.isMissingRoute)
+        details.metadata["HKIndoorWorkout"] = "1"
+        #expect(!details.isMissingRoute)
+        details.metadata = [:]
+        details.route = [RoutePoint(t: 0, latitude: 38.5, longitude: -121.7)]
+        #expect(!details.isMissingRoute)
+    }
+}

@@ -36,6 +36,7 @@ final class HealthImporter {
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var observer: HKObserverQuery?
+    @ObservationIgnored private var routeObserver: HKObserverQuery?
     private static let anchorKey = "healthAnchor"
 
     static var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
@@ -103,6 +104,21 @@ final class HealthImporter {
         observer = query
         store.execute(query)
         store.enableBackgroundDelivery(for: .workoutType(), frequency: .immediate) { _, _ in }
+        // A workout's route can reach Health after the workout itself: sync again
+        // when it does, so the run gets its map.
+        let routes = HKObserverQuery(sampleType: HKSeriesType.workoutRoute(), predicate: nil) { [weak self] _, completion, error in
+            guard error == nil else {
+                completion()
+                return
+            }
+            Task { @MainActor in
+                await self?.sync()
+                completion()
+            }
+        }
+        routeObserver = routes
+        store.execute(routes)
+        store.enableBackgroundDelivery(for: HKSeriesType.workoutRoute(), frequency: .immediate) { _, _ in }
     }
 
     /// Fetches running workouts added since the last sync and merges them in.
@@ -153,9 +169,13 @@ final class HealthImporter {
             let stored = journal.journal.entries.first { $0.healthID == id }?.bestEffortTimes ?? [:]
             if efforts != stored { journal.setBestEfforts(efforts, forHealthID: id) }
         }
-        // Missing, or saved by an older version of the importer.
+        // Missing, saved by an older version of the importer, or a recent outdoor run
+        // saved before its route reached Health.
+        let recent = Date().addingTimeInterval(-30 * 86400)
         let missing = journal.journal.entries.compactMap(\.healthID).filter { id in
-            (RunDetailsFile.load(id)?.formatVersion ?? 0) < RunDetails.currentFormat
+            guard let saved = RunDetailsFile.load(id) else { return true }
+            if (saved.formatVersion ?? 0) < RunDetails.currentFormat { return true }
+            return saved.isMissingRoute && saved.start > recent
         }
         for id in missing {
             guard let uuid = UUID(uuidString: id), let workout = await workout(uuid),
