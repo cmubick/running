@@ -53,6 +53,13 @@ nonisolated struct RunDetails: Codable, Equatable, Sendable {
     var activeEnergyKilocalories: Double?
     /// Everything in the workout's metadata, as text (indoor, weather, elevation...).
     var metadata: [String: String] = [:]
+
+    /// An outdoor run saved without its GPS route. The Watch saves a workout
+    /// first and its route a little later, so a sync can land in between; these
+    /// get asked for again.
+    var isMissingRoute: Bool {
+        route.isEmpty && metadata["HKIndoorWorkout"] != "1"
+    }
     /// The workout's own total distance. The distance stream is scaled to it, so
     /// extra samples (say, from the phone as well as the watch) can't inflate a run.
     var workoutMeters: Double?

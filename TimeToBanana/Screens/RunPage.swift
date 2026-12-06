@@ -50,7 +50,17 @@ struct RunPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         heading(entry)
-                        if !details.route.isEmpty { mapPanel(details) }
+                        if !details.route.isEmpty {
+                            mapPanel(details)
+                        } else if details.isMissingRoute {
+                            PixelPanel {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    PixelText(fetching ? "LOOKING FOR THE MAP..." : "NO MAP YET", scale: 2, color: Palette.banana)
+                                    PixelText("Apple Health hasn't shared this run's route. A watch can take a few minutes to send it. If it never shows, check Health > Sharing > Apps > TTB Running and turn on Workout Routes.",
+                                              scale: 2)
+                                }
+                            }
+                        }
                         numbers(entry, details)
                         efforts(details)
                         splits(details)
@@ -71,9 +81,11 @@ struct RunPage: View {
         }
         .background(Palette.night.color.ignoresSafeArea())
         .task {
-            // No readable details, or saved by an older version: ask Health for them again.
+            // No readable details, saved by an older version, or an outdoor run saved
+            // before its route reached Health: ask Health for them again.
             guard let id = entry?.healthID,
-                  details == nil || (details?.formatVersion ?? 0) < RunDetails.currentFormat else { return }
+                  details == nil || (details?.formatVersion ?? 0) < RunDetails.currentFormat
+                    || details?.isMissingRoute == true else { return }
             fetching = true
             if await HealthImporter.shared.refetch(healthID: id) { reloads += 1 }
             fetching = false
