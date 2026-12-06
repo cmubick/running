@@ -122,7 +122,7 @@ tell a house from a tower, so built-up places default to houses; packed blocks
 nearby make a main street, and towers need solid buildings over a wide area too
 (`TerrainCounts.terrain(near:wide:)`). The side-scroller's ground follows
 `RunAnalysis.smoothedElevation` around the runner at 4x the real grade, with
-the grade (`RunAnalysis.grade`) in the corner. Stops come from the workout's
+the grade (`RunAnalysis.grade`) in the map's bottom-right corner. Stops come from the workout's
 pause events (saved as `RunSegment` kind "pause") or, for runs without them,
 `RunAnalysis.pauses` finds stretches of barely moving; each plays one short
 jog-and-spin routine. The replay spans `RunAnalysis.span` (start to the last
