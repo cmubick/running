@@ -460,7 +460,7 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   the route, dot and markers over it are 8-bit. A side-scroller window at the bottom left shows the runner side on,
   running right just behind their dog, over ground that follows the real
   grade (smoothed, and drawn four times as steep so a gentle 3% rise and a
-  12% climb look different), with the grade in the corner ("FLAT", "4% UP",
+  12% climb look different), with the grade in the map's bottom-right corner ("FLAT", "4% UP",
   "9% DOWN"), past a flag at each mile or km to a checkered finish. At each
   stop (the watch's pauses, or 20 seconds or more of barely moving), the
   runner jogs in place, spins twice and jogs facing you: one 2.4-second

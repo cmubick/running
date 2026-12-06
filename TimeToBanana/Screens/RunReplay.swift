@@ -124,6 +124,12 @@ struct RunReplay: View {
                                        scale: Self.sceneScale, label: "Your runner and buddy, replaying the run")
                                 .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
                                 .padding(6)
+                            // How steep it is right here, in the map's bottom right corner.
+                            if !elevation.isEmpty {
+                                gradeLabel(at: RunAnalysis.value(at: t, in: details.distance) ?? 0, elevation: elevation)
+                                    .padding(6)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                            }
                         }
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .onAppear { fit(geometry.size) }
@@ -333,17 +339,6 @@ struct RunReplay: View {
                 canvas.set(finishX + 1, y, y % 2 == 0 ? Palette.black : Palette.white)
             }
         }
-        // How steep it is right here.
-        let grade = RunAnalysis.grade(at: here, in: elevation)
-        let percent = Int((grade * 100).rounded())
-        let gradeText = abs(percent) < 1 ? "FLAT" : percent > 0 ? "\(percent)% UP" : "\(-percent)% DOWN"
-        let gradeColor = abs(percent) >= 8 ? Palette.red : abs(percent) >= 3 ? Palette.banana : Palette.white
-        if !elevation.isEmpty {
-            // Bottom right, on the ground, clear of the runner and dog.
-            let textWidth = PixelFont.width(of: gradeText)
-            canvas.fill(x: width - textWidth - 7, y: 0, width: textWidth + 7, height: 10, Palette.black)
-            PixelFont.draw(gradeText, into: &canvas, x: width - textWidth - 5, y: 0, color: gradeColor)
-        }
         // The runner, side on, chasing the dog to the right. Stopped (a light, the
         // dog...), they jog in place and do a spin; scrubbed into a pause, they jog.
         let done = t >= span
@@ -385,6 +380,18 @@ struct RunReplay: View {
         default:
             return front(frame % 2 == 0 ? .jogLeft : .jogRight)
         }
+    }
+
+    /// "FLAT", "4% UP", "9% DOWN": white when gentle, yellow from 3%, red from 8%.
+    private func gradeLabel(at meters: Double, elevation: [TimedValue]) -> some View {
+        let percent = Int((RunAnalysis.grade(at: meters, in: elevation) * 100).rounded())
+        let text = abs(percent) < 1 ? "FLAT" : percent > 0 ? "\(percent)% UP" : "\(-percent)% DOWN"
+        let color = abs(percent) >= 8 ? Palette.red : abs(percent) >= 3 ? Palette.banana : Palette.white
+        return PixelText(text, scale: 2, color: color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(Palette.black.color)
+            .accessibilityLabel(abs(percent) < 1 ? "Flat" : percent > 0 ? "\(percent) percent uphill" : "\(-percent) percent downhill")
     }
 
     // MARK: HUD
