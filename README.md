@@ -120,8 +120,15 @@ from `RunArt.mapSnapshot`, which classifies the map's own colors around each
 route point on the phone (no route data leaves the device). A flat map can't
 tell a house from a tower, so built-up places default to houses; packed blocks
 nearby make a main street, and towers need solid buildings over a wide area too
-(`TerrainCounts.terrain(near:wide:)`). The debug sample run
-(`-sampleHealthRun YES`) includes a GPS loop, heart rate and cadence.
+(`TerrainCounts.terrain(near:wide:)`). The side-scroller's ground follows
+`RunAnalysis.smoothedElevation` around the runner at 4x the real grade, with
+the grade (`RunAnalysis.grade`) in the corner. Stops come from the workout's
+pause events (saved as `RunSegment` kind "pause") or, for runs without them,
+`RunAnalysis.pauses` finds stretches of barely moving; each plays one short
+jog-and-spin routine. The replay spans `RunAnalysis.span` (start to the last
+sample, pauses included). The debug sample run (`-sampleHealthRun YES`)
+includes a GPS loop, heart rate, cadence, a gentle rise, a steep climb and a
+one-minute stop; `-replayAt 0.5` opens a replay paused at that point.
 
 ### Run Journal
 

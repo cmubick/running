@@ -232,10 +232,25 @@ final class HealthImporter {
         // The workout's total wins: the samples can't make the run longer than it was.
         details.distance = RunAnalysis.normalized(details.distance, toTotal: workoutMeters)
         // Segments and laps the runner marked on the watch, kept as they were.
-        details.segments = (workout.workoutEvents ?? []).compactMap { event in
+        let events = workout.workoutEvents ?? []
+        details.segments = events.compactMap { event in
             guard event.type == .segment || event.type == .lap else { return nil }
             return RunSegment(start: offset(event.dateInterval.start), end: offset(event.dateInterval.end),
                               kind: event.type == .lap ? "lap" : "segment")
+        }
+        // Pauses, by hand or automatic: each pause to the resume after it.
+        var pausedAt: Date?
+        for event in events.sorted(by: { $0.dateInterval.start < $1.dateInterval.start }) {
+            switch event.type {
+            case .pause, .motionPaused:
+                if pausedAt == nil { pausedAt = event.dateInterval.start }
+            case .resume, .motionResumed:
+                if let from = pausedAt {
+                    details.segments.append(RunSegment(start: offset(from), end: offset(event.dateInterval.start), kind: "pause"))
+                    pausedAt = nil
+                }
+            default: break
+            }
         }
         details.formatVersion = RunDetails.currentFormat
 
@@ -362,10 +377,13 @@ final class HealthImporter {
             let step = 10.0
             var t = 0.0
             var meters = 0.0
+            // A minute waiting at a light, ten minutes in.
+            let stop = 600.0..<660.0
             while t < duration {
-                // Faster in the middle mile, slower up the hill at the end.
+                // Faster in the middle mile, slower up the hill at the end, stopped at the light.
                 let progress = t / duration
-                let speed = totalMeters / duration * (progress > 0.4 && progress < 0.6 ? 1.15 : (progress > 0.85 ? 0.85 : 0.98))
+                let speed = stop.contains(t) ? 0
+                    : totalMeters / (duration - 60) * (progress > 0.4 && progress < 0.6 ? 1.15 : (progress > 0.85 ? 0.85 : 0.98))
                 let a = start.addingTimeInterval(t), b = start.addingTimeInterval(t + step)
                 let piece = speed * step
                 meters += piece
@@ -378,17 +396,30 @@ final class HealthImporter {
                 samples.append(HKQuantitySample(type: HKQuantityType(.stepCount),
                                                 quantity: HKQuantity(unit: .count(), doubleValue: 28 + 2 * sin(t / 90)),
                                                 start: a, end: b))
-                // A loop around a park, with a hill near the end.
+                // A loop around a park: flat, a gentle 3% rise, rollers, a steep 12%
+                // climb, a long 4% descent, flat home.
                 let angle = meters / totalMeters * 2 * Double.pi
                 let latitude = 45.53 + 0.012 * sin(angle) + 0.003 * sin(3 * angle)
                 let longitude = -122.68 + 0.018 * cos(angle)
-                let altitude = 40 + 35 * max(0, sin(angle - 4.4))
+                let profile: [(Double, Double)] = [(0, 30), (0.2, 30), (0.275, 48), (0.5, 46), (0.54, 86), (0.7, 86),
+                                                   (0.85, 34), (1, 32)]
+                let f = min(1, meters / totalMeters)
+                let index = max(1, profile.firstIndex { $0.0 >= f } ?? profile.count - 1)
+                let (f0, a0) = profile[index - 1], (f1, a1) = profile[index]
+                var altitude = a0 + (a1 - a0) * (f1 > f0 ? (f - f0) / (f1 - f0) : 0)
+                if f > 0.275 && f < 0.5 { altitude += 3 * sin((f - 0.275) * 60) }
                 locations.append(CLLocation(coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
                                             altitude: altitude, horizontalAccuracy: 5, verticalAccuracy: 3,
                                             timestamp: b))
                 t += step
             }
             try await builder.addSamples(samples)
+            try await builder.addWorkoutEvents([
+                HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: start.addingTimeInterval(stop.lowerBound), duration: 0),
+                               metadata: nil),
+                HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: start.addingTimeInterval(stop.upperBound), duration: 0),
+                               metadata: nil),
+            ])
             try await routeBuilder.insertRouteData(locations)
             try await builder.endCollection(at: end)
             if let workout = try await builder.finishWorkout() {

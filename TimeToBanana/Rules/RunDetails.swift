@@ -139,7 +139,7 @@ nonisolated enum RunAnalysis {
 
     /// The distance covered in each watch segment.
     static func segmentDistances(_ details: RunDetails) -> [(segment: RunSegment, meters: Double)] {
-        details.segments.compactMap { segment in
+        details.segments.filter { $0.kind != "pause" }.compactMap { segment in
             guard let a = value(at: segment.start, in: details.distance),
                   let b = value(at: segment.end, in: details.distance) else { return nil }
             return (segment, max(0, b - a))
@@ -253,6 +253,62 @@ nonisolated enum RunAnalysis {
             guard let altitude = point.altitude, let meters = value(at: point.t, in: details.distance) else { return nil }
             return TimedValue(t: meters, v: altitude)
         }
+    }
+
+    /// Elevation by distance, evened out over `window` meters, so GPS altitude
+    /// wobble doesn't look like hills. Sampled every 5 m.
+    static func smoothedElevation(_ details: RunDetails, window: Double = 40) -> [TimedValue] {
+        let raw = elevationByDistance(details)
+        guard let first = raw.first, let last = raw.last, last.t > first.t else { return raw }
+        var out: [TimedValue] = []
+        var low = 0, high = 0
+        var sum = 0.0
+        var m = first.t
+        while m <= last.t {
+            while high < raw.count && raw[high].t <= m + window / 2 { sum += raw[high].v; high += 1 }
+            while low < high && raw[low].t < m - window / 2 { sum -= raw[low].v; low += 1 }
+            if high > low { out.append(TimedValue(t: m, v: sum / Double(high - low))) }
+            m += 5
+        }
+        return out
+    }
+
+    /// The grade at a distance, as a fraction (0.05 is 5% uphill), over `span` meters.
+    static func grade(at meters: Double, in elevation: [TimedValue], span: Double = 30) -> Double {
+        guard let a = value(at: meters - span / 2, in: elevation),
+              let b = value(at: meters + span / 2, in: elevation) else { return 0 }
+        return (b - a) / span
+    }
+
+    /// When the runner stopped: the watch's pauses, or for runs without them,
+    /// 20 seconds or more of barely moving (under 0.4 m/s).
+    static func pauses(_ details: RunDetails) -> [RunSegment] {
+        let marked = details.segments.filter { $0.kind == "pause" && $0.end > $0.start }
+        if !marked.isEmpty { return marked.sorted { $0.start < $1.start } }
+        var found: [RunSegment] = []
+        var slowFrom: Double?
+        var slowTo = 0.0
+        func close() {
+            if let from = slowFrom, slowTo - from >= 20 { found.append(RunSegment(start: from, end: slowTo, kind: "pause")) }
+            slowFrom = nil
+        }
+        for (a, b) in zip(details.distance, details.distance.dropFirst()) {
+            let dt = b.t - a.t
+            guard dt > 0 else { continue }
+            if (b.v - a.v) / dt < 0.4 {
+                if slowFrom == nil { slowFrom = a.t }
+                slowTo = b.t
+            } else {
+                close()
+            }
+        }
+        close()
+        return found
+    }
+
+    /// How long the replay covers: from the start to the last sample (pauses included).
+    static func span(_ details: RunDetails) -> Double {
+        max(details.durationSeconds, details.distance.last?.t ?? 0, details.route.last?.t ?? 0)
     }
 
     static func average(_ values: [TimedValue], from: Double = -.infinity, to: Double = .infinity) -> Double? {
