@@ -458,8 +458,13 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   screen, the route drawing itself behind a moving dot, the rest of it faint
   ahead. The map itself is Apple's, clear and readable;
   the route, dot and markers over it are 8-bit. A side-scroller window at the bottom left shows the runner side on,
-  running right just behind their dog, over ground shaped by the real
-  elevation, past a flag at each mile or km to a checkered finish. The scenery
+  running right just behind their dog, over ground that follows the real
+  grade (smoothed, and drawn four times as steep so a gentle 3% rise and a
+  12% climb look different), with the grade in the corner ("FLAT", "4% UP",
+  "9% DOWN"), past a flag at each mile or km to a checkered finish. At each
+  stop (the watch's pauses, or 20 seconds or more of barely moving), the
+  runner jogs in place, spins twice and jogs facing you: one 2.4-second
+  routine however long the stop was, then the replay carries on past it. The scenery
   follows where the run went: trees, benches and a fence in a park; a river and
   railing by the water; houses, trees and a picket fence in town (the
   default for any built-up place); two- to four-story shops with awnings on a

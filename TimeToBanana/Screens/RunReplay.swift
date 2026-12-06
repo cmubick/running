@@ -16,7 +16,7 @@ import SwiftUI
 
 struct RunReplay: View {
     let details: RunDetails
-    var isRace = false
+    let isRace: Bool
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var progress = 0.0
@@ -28,6 +28,32 @@ struct RunReplay: View {
     @State private var terrain: [Terrain] = []
 
     private static let playSeconds = 30.0
+    /// How long a stop's routine plays, however long the real stop was.
+    private static let pauseShowSeconds = 2.4
+    /// Ground height under the runner, in scene pixels.
+    private static let groundLevel = 14
+    /// How much steeper hills look than they are, so the grade shows.
+    private static let gradeScale = 4.0
+    /// When the current stop's routine started.
+    @State private var pauseStart: Date?
+    /// Where the runner stopped, worked out once.
+    private let pauses: [RunSegment]
+    private let span: Double
+
+    init(details: RunDetails, isRace: Bool = false) {
+        self.details = details
+        self.isRace = isRace
+        pauses = RunAnalysis.pauses(details)
+        span = max(1, RunAnalysis.span(details))
+        #if DEBUG
+        // `-replayAt 0.5` opens the replay paused halfway, for checking the art.
+        let at = UserDefaults.standard.double(forKey: "replayAt")
+        if at > 0 {
+            _progress = State(initialValue: at)
+            _playing = State(initialValue: false)
+        }
+        #endif
+    }
     /// Counts replays, so each one gets a different song.
     private static let replayCountKey = "replayCount"
     @State private var songLoaded = false
@@ -60,7 +86,7 @@ struct RunReplay: View {
     }
 
     var body: some View {
-        let elevation = RunAnalysis.elevationByDistance(details)
+        let elevation = RunAnalysis.smoothedElevation(details)
         let terrainByDistance = terrainStops()
         VStack(spacing: 10) {
             HStack {
@@ -73,7 +99,8 @@ struct RunReplay: View {
                 .buttonStyle(PixelButtonStyle())
             }
             TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !playing)) { timeline in
-                let t = progress * details.durationSeconds
+                let t = progress * span
+                let pauseClock = pauseStart.map { timeline.date.timeIntervalSince($0) }
                 let frame = Int(timeline.date.timeIntervalSinceReferenceDate * 10)
                 VStack(spacing: 10) {
                     // The map takes all the room there is.
@@ -92,7 +119,8 @@ struct RunReplay: View {
                                 PixelImage(canvas: map(projection, at: t), scale: Self.mapScale, label: "Map of the run")
                                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             }
-                            PixelImage(canvas: scene(at: t, elevation: elevation, terrain: terrainByDistance, frame: frame),
+                            PixelImage(canvas: scene(at: t, elevation: elevation, terrain: terrainByDistance, frame: frame,
+                                                     pauseClock: pauseClock),
                                        scale: Self.sceneScale, label: "Your runner and buddy, replaying the run")
                                 .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
                                 .padding(6)
@@ -127,7 +155,10 @@ struct RunReplay: View {
                 .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
                 .accessibilityLabel(app.settings.soundOn ? "Sound on" : "Sound off")
                 Slider(value: $progress, in: 0...1) { editing in
-                    if editing { playing = false }
+                    if editing {
+                        playing = false
+                        pauseStart = nil
+                    }
                 }
                 .tint(Palette.banana.color)
                 .accessibilityLabel("Replay position")
@@ -174,12 +205,25 @@ struct RunReplay: View {
     private func advance(to now: Date) {
         guard playing else { return }
         defer { lastTick = now }
+        // At a pause: one little routine, then on past the rest of the wait.
+        if let started = pauseStart {
+            guard now.timeIntervalSince(started) >= Self.pauseShowSeconds else { return }
+            if let pause = pauses.first(where: { abs($0.start - progress * span) < 0.5 }) {
+                progress = min(1, pause.end / span)
+            }
+            pauseStart = nil
+            return
+        }
         guard let lastTick else { return }
         let before = progress
         progress = min(1, progress + now.timeIntervalSince(lastTick) / Self.playSeconds)
+        if let pause = pauses.first(where: { $0.start > before * span && $0.start <= progress * span }) {
+            progress = pause.start / span
+            pauseStart = now
+        }
         // A ding at each mile or km flag passed (not the finish; that gets its own).
-        let was = RunAnalysis.value(at: before * details.durationSeconds, in: details.distance) ?? 0
-        let isNow = RunAnalysis.value(at: progress * details.durationSeconds, in: details.distance) ?? 0
+        let was = RunAnalysis.value(at: before * span, in: details.distance) ?? 0
+        let isNow = RunAnalysis.value(at: progress * span, in: details.distance) ?? 0
         if Int(isNow / unit.meters) > Int(was / unit.meters) && isNow < details.totalMeters - 1 {
             Sounds.shared.play(.mileFlag)
         }
@@ -212,7 +256,7 @@ struct RunReplay: View {
     // MARK: The map
 
     private func map(_ projection: RunArt.Projection, at t: Double) -> PixelCanvas {
-        let progress = details.durationSeconds > 0 ? t / details.durationSeconds : 0
+        let progress = span > 0 ? t / span : 0
         // Only the 8-bit route and dot; the clear map shows through.
         var canvas = RunArt.map(details.route, projection: projection,
                                 background: PixelCanvas(width: projection.width, height: projection.height), upTo: progress)
@@ -235,19 +279,20 @@ struct RunReplay: View {
     // MARK: The side-scroller
 
     private func scene(at t: Double, elevation: [TimedValue], terrain stops: [(meters: Double, terrain: Terrain)],
-                       frame: Int) -> PixelCanvas {
+                       frame: Int, pauseClock: Double?) -> PixelCanvas {
         let width = sceneWidth, height = Self.sceneHeight
         let here = RunAnalysis.value(at: t, in: details.distance) ?? 0
         let metersPerPixel = Self.window / Double(width)
         var canvas = SkyArt.canvas(SkyLook(cover: .partly), width: width, height: height, frame: Int(here / 4))
-        let altitudes = elevation.map(\.v)
-        let low = altitudes.min() ?? 0, high = altitudes.max() ?? 0
-        let range = max(high - low, 25)
         let runnerX = width / 3
         func meters(atColumn x: Int) -> Double { here + Double(x - runnerX) * metersPerPixel }
+        // The ground follows the real grade around the runner, steepened so you can
+        // see it (four times as steep): a 5% climb tilts gently, a 15% one really climbs.
+        let altitudeHere = RunAnalysis.value(at: here, in: elevation) ?? 0
         func groundHeight(atMeters m: Double) -> Int {
-            let altitude = RunAnalysis.value(at: m, in: elevation) ?? low
-            return 4 + Int(((altitude - low) / range * 12).rounded())
+            guard let altitude = RunAnalysis.value(at: m, in: elevation) else { return Self.groundLevel }
+            let rise = (altitude - altitudeHere) / metersPerPixel * Self.gradeScale
+            return max(3, min(height - 16, Self.groundLevel + Int(rise.rounded())))
         }
         // Scenery behind, scrolling at half speed, by the kind of place each column is.
         let parallax = Int((here / metersPerPixel) / 2)
@@ -284,18 +329,58 @@ struct RunReplay: View {
                 canvas.set(finishX + 1, y, y % 2 == 0 ? Palette.black : Palette.white)
             }
         }
-        // The runner, side on, chasing the dog to the right.
-        let done = t >= details.durationSeconds
-        let runner = RunnerSideArt.canvas(look: app.look,
-                                          outfit: Outfit(head: app.settings.defaultHat == .visor ? .visor : .cap),
-                                          frame: done ? 2 : frame)
+        // How steep it is right here.
+        let grade = RunAnalysis.grade(at: here, in: elevation)
+        let percent = Int((grade * 100).rounded())
+        let gradeText = abs(percent) < 1 ? "FLAT" : percent > 0 ? "\(percent)% UP" : "\(-percent)% DOWN"
+        let gradeColor = abs(percent) >= 8 ? Palette.red : abs(percent) >= 3 ? Palette.banana : Palette.white
+        if !elevation.isEmpty {
+            // Bottom right, on the ground, clear of the runner and dog.
+            let textWidth = PixelFont.width(of: gradeText)
+            canvas.fill(x: width - textWidth - 7, y: 0, width: textWidth + 7, height: 10, Palette.black)
+            PixelFont.draw(gradeText, into: &canvas, x: width - textWidth - 5, y: 0, color: gradeColor)
+        }
+        // The runner, side on, chasing the dog to the right. Stopped (a light, the
+        // dog...), they jog in place and do a spin; scrubbed into a pause, they jog.
+        let done = t >= span
+        let outfit = Outfit(head: app.settings.defaultHat == .visor ? .visor : .cap)
+        let waiting = pauseClock != nil || pauses.contains { t > $0.start + 0.5 && t < $0.end - 0.5 }
+        let runner = waitingRunner(clock: pauseClock, frame: frame, outfit: outfit)
+            ?? RunnerSideArt.canvas(look: app.look, outfit: outfit, frame: done ? 2 : frame)
         canvas.draw(runner, x: runnerX - runner.width / 2, y: groundHeight(atMeters: here) - 2)
         if let buddy = app.look.buddy {
-            let dog = DogArt.canvas(buddy, bandana: app.look.bandana, frame: done ? 0 : frame / 2)
+            let dog = DogArt.canvas(buddy, bandana: app.look.bandana, frame: done || waiting ? 0 : frame / 2)
             let dogX = runnerX + runner.width / 2 - 2
             canvas.draw(dog, x: dogX, y: groundHeight(atMeters: meters(atColumn: dogX + 8)) - 1)
         }
         return canvas
+    }
+
+    /// The runner at a stop, `clock` seconds into the routine: jogging in place,
+    /// a spin (right, front, left, front, twice), then jogging facing you.
+    /// Nil when not stopped. Scrubbed into a pause (no clock), they jog in place.
+    private func waitingRunner(clock: Double?, frame: Int, outfit: Outfit) -> PixelCanvas? {
+        let look = app.look
+        let side = { (f: Int) in RunnerSideArt.canvas(look: look, outfit: outfit, frame: f) }
+        let front = { (pose: RunnerPose) in RunnerArt.canvas(look: look, outfit: outfit, pose: pose, frame: frame / 2) }
+        guard let clock else {
+            let inPause = pauses.contains { progress * span > $0.start + 0.5 && progress * span < $0.end - 0.5 }
+            return inPause ? side(frame % 2 == 0 ? 1 : 4) : nil
+        }
+        switch clock {
+        case ..<0.8:
+            // Jogging in place: the stride, without going anywhere.
+            return side(frame % 2 == 0 ? 1 : 4)
+        case ..<1.76:
+            let turn = Int((clock - 0.8) / 0.12) % 4
+            switch turn {
+            case 0: return side(0)
+            case 2: return side(0).mirrored()
+            default: return front(.stand)
+            }
+        default:
+            return front(frame % 2 == 0 ? .jogLeft : .jogRight)
+        }
     }
 
     // MARK: HUD
