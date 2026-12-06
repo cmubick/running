@@ -256,7 +256,11 @@ struct RunReplay: View {
     // MARK: The map
 
     private func map(_ projection: RunArt.Projection, at t: Double) -> PixelCanvas {
-        let progress = span > 0 ? t / span : 0
+        // How much of the route is behind the runner, by the time each point was
+        // recorded (not by count: a watch logs few or no points while paused, so
+        // a share of the points isn't the same share of the time).
+        let reached = details.route.firstIndex { $0.t > t } ?? details.route.count
+        let progress = details.route.isEmpty ? 0 : Double(reached) / Double(details.route.count)
         // Only the 8-bit route and dot; the clear map shows through.
         var canvas = RunArt.map(details.route, projection: projection,
                                 background: PixelCanvas(width: projection.width, height: projection.height), upTo: progress)
