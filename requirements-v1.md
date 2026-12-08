@@ -79,8 +79,10 @@ avatar is dressed in the suggested outfit. Under it:
   are kept as quick picks, and the user can star favorites (a guess). "Current
   location" is always the first choice.
 - **Change time:** "NOW" by default. The user can pick **any date and time
-  up to 10 days ahead** (decided), and the app gets the weather for that
-  moment. Picking a different place and time together covers "what do I wear
+  up to 10 days ahead** (decided), in 15-minute steps (7:00, 7:15...) so
+  it's quick to land on, and the app gets the weather for that moment. The
+  place and time sit side by side when they fit and stack when they don't,
+  so a time like "TOMORROW 7:15 AM" never breaks across lines. Picking a different place and time together covers "what do I wear
   for my race in Boston on Sunday at 7 AM". See 3.3.1.
 - The chosen place and time stay until the user changes them or leaves the app
   for more than an hour, after which it goes back to current location and now (a

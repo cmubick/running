@@ -68,7 +68,8 @@ heat. Every number is in `Rules/Tuning.swift`, and every row has a test.
 a source by how far out the date is: WeatherKit (`Services/WeatherKitSource.swift`)
 for 10 days, then long-range and typical-weather sources, which are protocols
 with nothing behind them: forecasts stop at 10 days, so the time picker does
-too. Forecasts are kept 30 minutes per place and hour,
+too. The picker (`QuarterHourPicker` in `Screens/WearPickers.swift`) is UIKit's
+date picker with a 15-minute step, since SwiftUI's can't step. Forecasts are kept 30 minutes per place and hour,
 and the last one is saved so the tab opens offline.
 
 ### Pace Calculator

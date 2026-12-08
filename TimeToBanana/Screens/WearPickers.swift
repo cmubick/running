@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct PlacePicker: View {
     @Environment(WearModel.self) private var wear
@@ -126,10 +127,8 @@ struct TimePicker: View {
                 }
                 .buttonStyle(PixelButtonStyle())
                 PixelText("OR PICK A DAY AND TIME", scale: 2, color: Palette.banana)
-                DatePicker("Run time", selection: $date, in: Date()...latest, displayedComponents: [.date, .hourAndMinute])
-                    .datePickerStyle(.graphical)
+                QuarterHourPicker(date: $date, range: Date()...latest)
                     .tint(Palette.banana.color)
-                    .labelsHidden()
                     .colorScheme(.dark)
                 Button {
                     app.feedback()
@@ -145,7 +144,60 @@ struct TimePicker: View {
             Spacer()
         }
         .background(Palette.night.color.ignoresSafeArea())
-        .onAppear { date = min(wear.date ?? Date(), latest) }
+        .onAppear {
+            date = max(QuarterHourPicker.earliest(), QuarterHourPicker.rounded(min(wear.date ?? Date(), latest)))
+        }
+    }
+}
+
+/// The calendar and a time that moves in 15-minute steps, so a run time is
+/// quick to pick (7:00, 7:15, 7:30...) instead of scrolling past every minute.
+/// SwiftUI's DatePicker can't step, so this is UIKit's.
+struct QuarterHourPicker: UIViewRepresentable {
+    @Binding var date: Date
+    let range: ClosedRange<Date>
+
+    static let minutes = 15
+
+    /// The nearest quarter hour.
+    static func rounded(_ date: Date) -> Date {
+        let step = Double(minutes * 60)
+        return Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / step).rounded() * step)
+    }
+
+    /// The first quarter hour that hasn't passed yet.
+    static func earliest(after now: Date = Date()) -> Date {
+        let step = Double(minutes * 60)
+        return Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / step).rounded(.up) * step)
+    }
+
+    func makeUIView(context: Context) -> UIDatePicker {
+        let picker = UIDatePicker()
+        picker.datePickerMode = .dateAndTime
+        picker.preferredDatePickerStyle = .inline
+        picker.minuteInterval = Self.minutes
+        picker.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        picker.setContentHuggingPriority(.defaultHigh, for: .vertical)
+        return picker
+    }
+
+    func updateUIView(_ picker: UIDatePicker, context: Context) {
+        context.coordinator.parent = self
+        // The first choice is the next quarter hour, not one already past.
+        picker.minimumDate = Self.earliest(after: range.lowerBound)
+        picker.maximumDate = range.upperBound
+        if abs(picker.date.timeIntervalSince(date)) > 1 { picker.setDate(date, animated: false) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Coordinator: NSObject {
+        var parent: QuarterHourPicker
+        init(parent: QuarterHourPicker) { self.parent = parent }
+
+        @objc func changed(_ picker: UIDatePicker) {
+            parent.date = picker.date
+        }
     }
 }
 

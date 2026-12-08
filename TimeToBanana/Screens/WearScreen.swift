@@ -59,32 +59,53 @@ struct WearScreen: View {
         .sheet(isPresented: $choosingTime) { TimePicker() }
     }
 
+    /// Place and time side by side when both fit on one line; otherwise each
+    /// gets its own row, so a time like "TOMORROW 7 AM" never wraps.
     private var whereAndWhen: some View {
-        HStack(spacing: 8) {
-            Button {
-                app.feedback()
-                choosingPlace = true
-            } label: {
-                HStack(spacing: 6) {
-                    PixelImage(canvas: MiscArt.icon(MiscArt.pin), scale: 2)
-                    PixelText(placeLabel, scale: 2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                placeButton(fixed: true)
+                timeButton.fixedSize(horizontal: true, vertical: false)
             }
-            .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
-            .accessibilityLabel("Place: \(placeLabel.capitalized). Change place")
-            Button {
-                app.feedback()
-                choosingTime = true
-            } label: {
-                HStack(spacing: 6) {
-                    PixelImage(canvas: MiscArt.icon(MiscArt.clock), scale: 2)
-                    PixelText(Format.when(wear.date), scale: 2)
-                }
+            VStack(spacing: 8) {
+                placeButton(fixed: false)
+                timeButton
             }
-            .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
-            .accessibilityLabel("Time: \(Format.when(wear.date).capitalized). Change time")
         }
+    }
+
+    private func placeButton(fixed: Bool) -> some View {
+        Button {
+            app.feedback()
+            choosingPlace = true
+        } label: {
+            HStack(spacing: 6) {
+                PixelImage(canvas: MiscArt.icon(MiscArt.pin), scale: 2)
+                PixelText(placeLabel, scale: 2)
+                    .lineLimit(fixed ? 1 : nil)
+                    .fixedSize(horizontal: fixed, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
+        .accessibilityLabel("Place: \(placeLabel.capitalized). Change place")
+    }
+
+    private var timeButton: some View {
+        Button {
+            app.feedback()
+            choosingTime = true
+        } label: {
+            HStack(spacing: 6) {
+                PixelImage(canvas: MiscArt.icon(MiscArt.clock), scale: 2)
+                PixelText(Format.when(wear.date), scale: 2)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
+        .accessibilityLabel("Time: \(Format.when(wear.date).capitalized). Change time")
     }
 
     private var placeLabel: String {
@@ -218,7 +239,18 @@ struct WeatherLine: View {
         PixelPanel {
             VStack(alignment: .leading, spacing: 8) {
                 // What the numbers are for: the weather at the picked hour, not the day's range.
-                PixelText("\(weather.condition.name) · \(when)", scale: 2, color: Palette.banana)
+                // One line if it fits; otherwise the time gets its own line, whole.
+                ViewThatFits(in: .horizontal) {
+                    PixelText("\(weather.condition.name) · \(when)", scale: 2, color: Palette.banana)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        PixelText(weather.condition.name, scale: 2, color: Palette.banana)
+                        PixelText(when, scale: 2, color: Palette.banana)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: true)
+                    }
+                }
                 // One line if it fits, otherwise two.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {

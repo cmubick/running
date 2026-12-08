@@ -257,3 +257,15 @@ struct MissingRouteTests {
         #expect(!details.isMissingRoute)
     }
 }
+
+struct QuarterHourTests {
+    @Test func timesSnapToQuarterHours() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let at = { (h: Int, m: Int) in calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: h, minute: m))! }
+        #expect(QuarterHourPicker.rounded(at(7, 7)) == at(7, 0))
+        #expect(QuarterHourPicker.rounded(at(7, 8)) == at(7, 15))
+        #expect(QuarterHourPicker.earliest(after: at(11, 7)) == at(11, 15))
+        #expect(QuarterHourPicker.earliest(after: at(11, 15)) == at(11, 15))
+    }
+}
