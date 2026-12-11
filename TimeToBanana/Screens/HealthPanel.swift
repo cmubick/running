@@ -61,6 +61,7 @@ struct HealthPanel: View {
     private func statusText(_ status: HealthImporter.Status) -> String {
         switch status {
         case .off, .syncing: return "SYNCING..."
+        case .importing(let done, let total): return "BRINGING IN WORKOUTS: \(done) OF \(total)..."
         case .synced(let added):
             let new = added == 0 ? "NOTHING NEW" : (added == 1 ? "1 NEW WORKOUT" : "\(added) NEW WORKOUTS")
             return "UP TO DATE: \(new). NEW ONES COME IN BY THEMSELVES."
