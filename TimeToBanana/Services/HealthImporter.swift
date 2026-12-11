@@ -40,6 +40,13 @@ final class HealthImporter {
     @ObservationIgnored private var observer: HKObserverQuery?
     @ObservationIgnored private var routeObserver: HKObserverQuery?
     private static let anchorKey = "healthAnchor"
+    /// Which workout types the saved anchor was made for. Bumped when new types
+    /// come in, so the first sync after an update reads Health from the start:
+    /// an anchor only returns what changed after it, so walks and rides recorded
+    /// before the update would otherwise never come in.
+    private static let typesVersionKey = "healthTypesVersion"
+    /// 1: runs. 2: runs, walks, hikes and rides.
+    static let typesVersion = 2
 
     static var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -156,6 +163,10 @@ final class HealthImporter {
         guard let journal else { return }
         status = .syncing
         let settings = AppSettings.load()
+        if UserDefaults.standard.integer(forKey: Self.typesVersionKey) < Self.typesVersion {
+            UserDefaults.standard.removeObject(forKey: Self.anchorKey)
+            UserDefaults.standard.set(Self.typesVersion, forKey: Self.typesVersionKey)
+        }
         let predicate = NSCompoundPredicate(orPredicateWithSubpredicates: Self.activities.map {
             HKQuery.predicateForWorkouts(with: $0.0)
         })
@@ -180,6 +191,13 @@ final class HealthImporter {
             var run = Self.run(from: workout)
             guard Journal.shouldImport(run, walks: settings.importWalks, hikes: settings.importHikes,
                                        rides: settings.importRides) else { continue }
+            // Reading from the start again: a workout already in the journal with its
+            // details saved needs only its numbers refreshed, not its whole route again.
+            if let saved = RunDetailsFile.load(run.id), (saved.formatVersion ?? 0) >= RunDetails.currentFormat,
+               !saved.isMissingRoute, journal.journal.entries.contains(where: { $0.healthID == run.id }) {
+                runs.append(run)
+                continue
+            }
             if let details = await details(for: workout) {
                 try? RunDetailsFile.save(details)
                 run.bestEfforts = RunAnalysis.bestEfforts(details, activity: run.activity)
