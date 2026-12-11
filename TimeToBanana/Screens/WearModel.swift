@@ -127,7 +127,8 @@ final class WearModel {
             location = .here
         }
         swaps = [:]
-        await refresh()
+        // Choosing current location always finds it again.
+        await refresh(force: place == nil)
     }
 
     func pick(date: Date?) async {
@@ -144,8 +145,12 @@ final class WearModel {
         case .place(let picked):
             place = picked
         case .here:
-            if let current = locationService.current {
+            // Found again when it's a few minutes old (or on pull to refresh), so
+            // moving across town moves the forecast too.
+            if let current = locationService.current, !force, !locationService.isStale {
                 place = current
+            } else if let current = locationService.current {
+                place = await locationService.locate() ?? current
             } else {
                 if weather == nil { status = .loading }
                 guard let found = await locationService.locate() else {

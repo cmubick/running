@@ -68,7 +68,12 @@ heat. Every number is in `Rules/Tuning.swift`, and every row has a test.
 a source by how far out the date is: WeatherKit (`Services/WeatherKitSource.swift`)
 for 10 days, then long-range and typical-weather sources, which are protocols
 with nothing behind them: forecasts stop at 10 days, so the time picker does
-too. The picker (`QuarterHourPicker` in `Screens/WearPickers.swift`) is UIKit's
+too. Current location (`Services/LocationService.swift`) is precise to about
+100 m and labeled by neighborhood and ZIP ("SELLWOOD-MORELAND 97202"); with
+approximate location only, it asks once a session for the precise spot, else
+labels the town. It's found again after five minutes, on pull to refresh, and
+when CURRENT LOCATION is picked, so moving across town moves the forecast. The
+picker (`QuarterHourPicker` in `Screens/WearPickers.swift`) is UIKit's
 date picker with a 15-minute step, since SwiftUI's can't step. Forecasts are kept 30 minutes per place and hour,
 and the last one is saved so the tab opens offline.
 
