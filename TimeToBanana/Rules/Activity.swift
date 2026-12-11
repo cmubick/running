@@ -92,14 +92,26 @@ nonisolated enum ActivityFormat {
 extension Journal {
     /// Whether a workout from Health comes into the journal: its activity is
     /// switched on, and walks are at least half a mile, so short walks (even
-    /// ones started by hand on the watch) don't flood the journal.
+    /// ones started by hand on the watch) don't flood the journal. Nothing that
+    /// started before `since` comes in (see `importStart`).
     nonisolated static func shouldImport(_ run: HealthRun, walks: Bool = true, hikes: Bool = true,
-                                         rides: Bool = true) -> Bool {
+                                         rides: Bool = true, since: Date? = nil) -> Bool {
+        if let since, run.start < since { return false }
         switch run.activity {
         case .run: return true
         case .walk: return walks && (run.meters ?? 0) >= Tuning.shortestWalkMeters
         case .hike: return hikes
         case .bike: return rides
         }
+    }
+
+    /// The oldest workout the Health import brings in: the past 12 months to the
+    /// day (not this calendar year), or everything when the runner asks for all
+    /// time. Someone with years of watch workouts would otherwise wait through
+    /// thousands of them on the first sync.
+    nonisolated static func importStart(now: Date = Date(), allTime: Bool,
+                                        calendar: Calendar = .current) -> Date? {
+        guard !allTime else { return nil }
+        return calendar.date(byAdding: .month, value: -12, to: calendar.startOfDay(for: now))
     }
 }

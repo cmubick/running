@@ -43,11 +43,16 @@ struct HealthPanel: View {
                         PixelText("WALKS UNDER HALF A MILE STAY OUT.", scale: 1, color: Palette.lightGrey)
                         switchRow("HIKES", isOn: $app.settings.importHikes)
                         switchRow("RIDES", isOn: $app.settings.importRides)
+                        switchRow("ALL TIME", isOn: $app.settings.importAllTime)
+                        PixelText(app.settings.importAllTime
+                                  ? "BRINGS IN EVERY WORKOUT HEALTH HAS. THE FIRST SYNC CAN TAKE A WHILE."
+                                  : "BRINGS IN THE PAST 12 MONTHS. TURN ON ALL TIME FOR EVERYTHING BEFORE THAT.",
+                                  scale: 1, color: Palette.lightGrey)
                         PixelText("MISSING WORKOUTS? IN THE HEALTH APP, CHECK THAT TTB RUNNING CAN READ WORKOUTS, AND THAT YOUR WATCH'S APP (GARMIN CONNECT, STRAVA...) WRITES TO HEALTH. FOR WORKOUTS TO COME IN WHILE THE APP IS CLOSED, LEAVE BACKGROUND APP REFRESH ON.",
                                   scale: 1, color: Palette.lightGrey)
                     }
                 } else {
-                    PixelText("Bring in your runs, walks, hikes and rides from Apple Health, Garmin, Strava and anything else that saves to Health, then add notes. New ones keep coming in by themselves.",
+                    PixelText("Bring in your runs, walks, hikes and rides from Apple Health, Garmin, Strava and anything else that saves to Health, then add notes. Starts with the past 12 months; new ones keep coming in by themselves.",
                               scale: 2)
                     button("IMPORT MY WORKOUTS", fill: Palette.green, edge: Palette.darkGreen) {
                         app.settings.healthImport = true
@@ -70,7 +75,7 @@ struct HealthPanel: View {
         }
     }
 
-    /// A walks, hikes or rides switch. Turning one on fetches from the start, so
+    /// A walks, hikes, rides or all time switch. Turning one on fetches from the start, so
     /// the ones skipped while it was off come in.
     private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
         PixelToggleRow(title: title, isOn: Binding(get: { isOn.wrappedValue }, set: { on in

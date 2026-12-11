@@ -159,8 +159,8 @@ final class HealthImporter {
         store.enableBackgroundDelivery(for: HKSeriesType.workoutRoute(), frequency: .immediate) { _, _ in }
     }
 
-    /// Fetches workouts from the start again, after a walks, hikes or rides
-    /// switch is turned on, so ones skipped before come in.
+    /// Fetches workouts from the start again, after a walks, hikes, rides or all
+    /// time switch is turned on, so ones skipped before come in.
     func syncFromStart() async {
         UserDefaults.standard.removeObject(forKey: Self.anchorKey)
         await sync()
@@ -212,11 +212,13 @@ final class HealthImporter {
         // Only the workouts that will come in, newest first, so the latest show up first.
         let deleted = Set(journal.journal.deletedHealthIDs ?? [])
         let known = Set(journal.journal.entries.compactMap(\.healthID))
+        let since = Journal.importStart(allTime: settings.importAllTime)
         let wanted = workouts
             .map { ($0, Self.run(from: $0)) }
             .filter { _, run in
                 !deleted.contains(run.id) && Journal.shouldImport(run, walks: settings.importWalks,
-                                                                  hikes: settings.importHikes, rides: settings.importRides)
+                                                                  hikes: settings.importHikes, rides: settings.importRides,
+                                                                  since: since)
             }
             .sorted { $0.1.start > $1.1.start }
         var added = 0

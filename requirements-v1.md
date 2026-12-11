@@ -667,6 +667,11 @@ together in one release. Lines marked *(a guess)* are open to change.
   floor is the main filter.)
 - A switch for each of walks, hikes and rides on ME, all on by default *(a
   guess)*.
+- **Only the past 12 months by default** (Chris, 2026-12-11, after his first
+  sync had 2,007 workouts to read). "Past 12 months", counted back from today,
+  so nobody takes it for the calendar year. An ALL TIME switch on ME brings in
+  everything; turning it on reads Health from the start again. Workouts
+  already in the journal stay when it's off.
 - Rides read Health's cycling distance, speed, power and cadence, so Health
   asks once more for those types. Walks and hikes use the walking and running
   distance already read.
