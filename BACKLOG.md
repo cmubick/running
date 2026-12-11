@@ -75,9 +75,9 @@ was decided while building, and what's left.
       floor, indoor flag, cycling data types, per-activity switches
 - [x] Records: filter button, walk, hike and bike records
 - [x] Workout page: pace or speed, hike elevation first, bike cadence and power
-- [ ] Art: walker, hiker (pack, poles, trail scenery), cyclist and bike (three
+- [x] Art: walker, hiker (pack, poles, trail scenery), cyclist and bike (three
       postures), gym, treadmills (runner and dog), stationary bike
-- [ ] Replay: new sprites, hike terrain, foot-down and look-around stops,
+- [x] Replay: new sprites, hike terrain, foot-down and look-around stops,
       flag spacing for long workouts
 - [ ] Music: intensity layers for the run songs, speed-following arrangement,
       new walk, hike and ride songs

@@ -415,20 +415,31 @@ final class HealthImporter {
     /// Saves a made-up 5-mile run to Health, with a GPS loop, distance every 10
     /// seconds, heart rate and cadence, for checking the import and the run page in
     /// the simulator: `-sampleHealthRun YES`. Asks for permission to write.
-    func addSampleRun() async {
+    /// Also a walk (2 miles), hike (5 miles, climbs six times as much), ride
+    /// (15 miles, with cadence) or indoor workout with no route.
+    func addSampleRun(activity: Activity = .run, indoor: Bool = false) async {
         guard Self.isAvailable else { return }
-        let types: Set<HKSampleType> = [.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.distanceWalkingRunning),
-                                        HKQuantityType(.heartRate), HKQuantityType(.stepCount)]
+        let distanceType = Self.distanceType(activity)
+        let types: Set<HKSampleType> = [.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(distanceType),
+                                        HKQuantityType(.heartRate), HKQuantityType(.stepCount),
+                                        HKQuantityType(.cyclingCadence)]
         guard (try? await store.requestAuthorization(toShare: types, read: readTypes)) != nil else { return }
-        let duration = 45.0 * 60
+        let duration: Double
+        let miles: Double
+        switch activity {
+        case .run: (duration, miles) = (45 * 60, 5)
+        case .walk: (duration, miles) = (40 * 60, 2)
+        case .hike: (duration, miles) = (150 * 60, 5)
+        case .bike: (duration, miles) = (60 * 60, 15)
+        }
         let end = Date().addingTimeInterval(-3600)
         let start = end.addingTimeInterval(-duration)
         let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .running
-        configuration.locationType = .outdoor
+        configuration.activityType = Self.activities.first { $0.1 == activity }?.0 ?? .running
+        configuration.locationType = indoor ? .indoor : .outdoor
         let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: .local())
         let routeBuilder = HKWorkoutRouteBuilder(healthStore: store, device: .local())
-        let totalMeters = 5 * Units.metersPerMile
+        let totalMeters = miles * Units.metersPerMile
         do {
             try await builder.beginCollection(at: start)
             var samples: [HKSample] = []
@@ -446,15 +457,22 @@ final class HealthImporter {
                 let a = start.addingTimeInterval(t), b = start.addingTimeInterval(t + step)
                 let piece = speed * step
                 meters += piece
-                samples.append(HKQuantitySample(type: HKQuantityType(.distanceWalkingRunning),
+                samples.append(HKQuantitySample(type: HKQuantityType(distanceType),
                                                 quantity: HKQuantity(unit: .meter(), doubleValue: piece), start: a, end: b))
                 samples.append(HKQuantitySample(type: HKQuantityType(.heartRate),
                                                 quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()),
                                                                      doubleValue: 140 + 25 * progress + 6 * sin(t / 60)),
                                                 start: a, end: a))
-                samples.append(HKQuantitySample(type: HKQuantityType(.stepCount),
-                                                quantity: HKQuantity(unit: .count(), doubleValue: 28 + 2 * sin(t / 90)),
-                                                start: a, end: b))
+                if activity == .bike {
+                    samples.append(HKQuantitySample(type: HKQuantityType(.cyclingCadence),
+                                                    quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()),
+                                                                         doubleValue: speed > 0 ? 85 + 10 * sin(t / 120) : 0),
+                                                    start: a, end: b))
+                } else {
+                    samples.append(HKQuantitySample(type: HKQuantityType(.stepCount),
+                                                    quantity: HKQuantity(unit: .count(), doubleValue: 28 + 2 * sin(t / 90)),
+                                                    start: a, end: b))
+                }
                 // A loop around a park: flat, a gentle 3% rise, rollers, a steep 12%
                 // climb, a long 4% descent, flat home.
                 let angle = meters / totalMeters * 2 * Double.pi
@@ -467,6 +485,8 @@ final class HealthImporter {
                 let (f0, a0) = profile[index - 1], (f1, a1) = profile[index]
                 var altitude = a0 + (a1 - a0) * (f1 > f0 ? (f - f0) / (f1 - f0) : 0)
                 if f > 0.275 && f < 0.5 { altitude += 3 * sin((f - 0.275) * 60) }
+                // A hike climbs a mountain: the same shape, much bigger.
+                if activity == .hike { altitude = 200 + (altitude - 30) * 12 }
                 locations.append(CLLocation(coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
                                             altitude: altitude, horizontalAccuracy: 5, verticalAccuracy: 3,
                                             timestamp: b))
@@ -479,9 +499,13 @@ final class HealthImporter {
                 HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: start.addingTimeInterval(stop.upperBound), duration: 0),
                                metadata: nil),
             ])
-            try await routeBuilder.insertRouteData(locations)
+            if indoor {
+                try await builder.addMetadata([HKMetadataKeyIndoorWorkout: true])
+            } else {
+                try await routeBuilder.insertRouteData(locations)
+            }
             try await builder.endCollection(at: end)
-            if let workout = try await builder.finishWorkout() {
+            if let workout = try await builder.finishWorkout(), !indoor {
                 try await routeBuilder.finishRoute(with: workout, metadata: nil)
             }
         } catch {

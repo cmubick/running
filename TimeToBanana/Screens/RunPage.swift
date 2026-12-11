@@ -57,6 +57,9 @@ struct RunPage: View {
                         heading(entry)
                         if !details.route.isEmpty {
                             mapPanel(details)
+                        } else if details.isIndoors {
+                            // No route indoors: the replay is in the gym.
+                            PixelPanel { replayButton(details) }
                         } else if details.isMissingRoute {
                             PixelPanel {
                                 VStack(alignment: .leading, spacing: 6) {
@@ -132,15 +135,19 @@ struct RunPage: View {
                                scale: 3, label: "Map of the run")
                         .frame(maxWidth: .infinity)
                 }
-                Button {
-                    app.feedback(.raceDay)
-                    replaying = true
-                } label: {
-                    PixelText("▶ REPLAY THE " + details.kind.noun.uppercased(), scale: 2).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
+                replayButton(details)
             }
         }
+    }
+
+    private func replayButton(_ details: RunDetails) -> some View {
+        Button {
+            app.feedback(.raceDay)
+            replaying = true
+        } label: {
+            PixelText("▶ REPLAY THE " + details.kind.noun.uppercased(), scale: 2).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
     }
 
     // MARK: Numbers

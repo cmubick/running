@@ -31,6 +31,14 @@ struct TimeToBananaApp: App {
                     if model.settings.healthImport { HealthImporter.shared.resume() }
                     #if DEBUG
                     if UserDefaults.standard.bool(forKey: "sampleHealthRun") { await HealthImporter.shared.addSampleRun() }
+                    // `-sampleHealthWorkout walk` (or hike, bike, treadmill, gymbike).
+                    if let kind = UserDefaults.standard.string(forKey: "sampleHealthWorkout") {
+                        switch kind {
+                        case "treadmill": await HealthImporter.shared.addSampleRun(activity: .run, indoor: true)
+                        case "gymbike": await HealthImporter.shared.addSampleRun(activity: .bike, indoor: true)
+                        default: await HealthImporter.shared.addSampleRun(activity: Activity(rawValue: kind) ?? .run)
+                        }
+                    }
                     #endif
                 }
                 .onChange(of: scenePhase) { _, phase in

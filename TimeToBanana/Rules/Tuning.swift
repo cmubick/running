@@ -84,4 +84,16 @@ nonisolated enum Tuning {
 
     /// Walks from Health shorter than this (half a mile) aren't imported.
     static let shortestWalkMeters = Units.metersPerMile / 2
+
+    // MARK: The replay (requirements 11.5)
+
+    /// The replay draws hills this many times steeper than they are, so the grade shows.
+    static let gradeScale = 4.0
+    /// Hikes, more dramatic still.
+    static let hikeGradeScale = 6.0
+    /// Past this many miles or km, flags go every 5 instead of every 1.
+    static let crowdedFlags = 20.0
+    /// The cyclist bends over from this speed, and tucks from the next.
+    static let ridingBentMph = 12.0
+    static let ridingTuckedMph = 20.0
 }
