@@ -9,7 +9,8 @@
 //  river, city, suburb, open fields) and a flag at every mile or kilometer. A
 //  HUD shows distance, time, pace and heart rate. A whole run plays in about 30
 //  seconds; the slider scrubs. With sound on, a chiptune plays (ReplaySongs,
-//  the next one each time) and a ding marks every flag.
+//  the next one each time), louder and fuller on the fast stretches, and a
+//  ding marks every flag.
 //
 //  Walks, hikes and rides (requirements 11.5) swap the runner: a walker, a
 //  hiker with a pack and poles on a steeper trail under mountains, or a
@@ -190,9 +191,16 @@ struct RunReplay: View {
             // The next song each replay, so replays in a row don't repeat.
             let count = UserDefaults.standard.integer(forKey: Self.replayCountKey) + 1
             UserDefaults.standard.set(count, forKey: Self.replayCountKey)
-            let song = ReplaySongs.song(meters: details.totalMeters, isRace: isRace, replayNumber: count)
+            let kind = ReplaySongs.kind(details.kind, isRace: isRace)
+            let song = ReplaySongs.song(kind, replayNumber: count)
             let seconds = Self.playSeconds
-            let samples = await Task.detached(priority: .userInitiated) { ReplaySongs.render(song, seconds: seconds) }.value
+            let details = details
+            let samples = await Task.detached(priority: .userInitiated) {
+                // The music follows the speed: each bar's intensity from that stretch of the workout.
+                let levels = ReplayRules.musicLevels(details, bars: ReplaySongs.bars(song, seconds: seconds),
+                                                     barSeconds: ReplaySongs.barSeconds(song), replaySeconds: seconds)
+                return ReplaySongs.render(ReplaySongs.arranged(song, levels: levels, kind: kind), seconds: seconds)
+            }.value
             Sounds.shared.loadSong(samples)
             songLoaded = true
             if playing { Sounds.shared.playSong(from: progress) }

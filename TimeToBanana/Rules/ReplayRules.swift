@@ -64,4 +64,58 @@ nonisolated enum ReplayRules {
               let before = RunAnalysis.value(at: t - window, in: distance) else { return 0 }
         return max(0, now - before) / window
     }
+
+    // MARK: Music that follows the speed (requirements 11.6)
+
+    /// Under this (meters a second) counts as stopped: the music goes calm.
+    static let stoppedSpeed = 0.4
+
+    /// The music's intensity, 0 (calm) to 3 (full), for each bar of a replay
+    /// `replaySeconds` long whose bars are `barSeconds` each. Each bar looks at
+    /// the stretch of the workout it plays over: its speed against the
+    /// workout's usual speed (so the same pace is full-on for one runner and
+    /// easy for another), or for hikes the climb. Stops are calm. The level moves
+    /// one step a bar at most, so it builds and settles instead of jumping.
+    static func musicLevels(_ details: RunDetails, bars: Int, barSeconds: Double, replaySeconds: Double) -> [Int] {
+        guard bars > 0 else { return [] }
+        let span = max(1, RunAnalysis.span(details))
+        guard details.distance.count >= 2 else { return Array(repeating: Tuning.musicWithoutDistance, count: bars) }
+        let activity = details.kind
+        let elevation = activity == .hike ? RunAnalysis.smoothedElevation(details) : []
+        var speeds: [Double] = []
+        var grades: [Double?] = []
+        for bar in 0..<bars {
+            let t0 = min(span, Double(bar) * barSeconds / replaySeconds * span)
+            let t1 = min(span, Double(bar + 1) * barSeconds / replaySeconds * span)
+            let d0 = RunAnalysis.value(at: t0, in: details.distance) ?? 0
+            let d1 = RunAnalysis.value(at: t1, in: details.distance) ?? d0
+            speeds.append(t1 > t0 ? max(0, d1 - d0) / (t1 - t0) : 0)
+            if d1 - d0 > 5, let a0 = RunAnalysis.value(at: d0, in: elevation),
+               let a1 = RunAnalysis.value(at: d1, in: elevation) {
+                grades.append((a1 - a0) / (d1 - d0))
+            } else {
+                grades.append(nil)
+            }
+        }
+        let moving = speeds.filter { $0 >= stoppedSpeed }.sorted()
+        let usual = moving.isEmpty ? 1 : moving[moving.count / 2]
+        let bands = Tuning.musicBands(activity)
+        var levels: [Int] = []
+        for bar in 0..<bars {
+            var target: Int
+            if speeds[bar] < stoppedSpeed {
+                target = 0
+            } else if activity == .hike {
+                // Hikes go by the climb: steeper is more intense.
+                let grade = grades[bar] ?? 0
+                target = bands.filter { grade >= $0 }.count
+            } else {
+                let ratio = speeds[bar] / usual
+                target = bands.filter { ratio >= $0 }.count
+            }
+            if let last = levels.last { target = max(last - 1, min(last + 1, target)) }
+            levels.append(target)
+        }
+        return levels
+    }
 }

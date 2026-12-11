@@ -96,4 +96,21 @@ nonisolated enum Tuning {
     /// The cyclist bends over from this speed, and tucks from the next.
     static let ridingBentMph = 12.0
     static let ridingTuckedMph = 20.0
+
+    // MARK: Replay music (requirements 11.6)
+
+    /// Where each step of the music's intensity starts (1, 2 and 3; below the
+    /// first is 0): the speed as a share of the workout's usual speed, or for
+    /// hikes the grade (0.04 is 4% uphill). Rides swing widest.
+    static func musicBands(_ activity: Activity) -> [Double] {
+        switch activity {
+        case .run: [0.85, 0.97, 1.06]
+        case .walk: [0.85, 0.97, 1.08]
+        case .hike: [-0.02, 0.04, 0.10]
+        case .bike: [0.75, 0.93, 1.07]
+        }
+    }
+
+    /// With no distance to follow (some indoor workouts), the music sits here.
+    static let musicWithoutDistance = 2
 }

@@ -79,7 +79,7 @@ was decided while building, and what's left.
       postures), gym, treadmills (runner and dog), stationary bike
 - [x] Replay: new sprites, hike terrain, foot-down and look-around stops,
       flag spacing for long workouts
-- [ ] Music: intensity layers for the run songs, speed-following arrangement,
+- [x] Music: intensity layers for the run songs, speed-following arrangement,
       new walk, hike and ride songs
 - [ ] Wear: activity row, walk and hike shifts, hike difficulty and gear,
       bike shift, helmet, optional cycling gear on ME
