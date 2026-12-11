@@ -24,6 +24,8 @@ final class HealthImporter {
     enum Status: Equatable {
         case off
         case syncing
+        /// Reading a lot of workouts (the first sync, or after an update): how far along.
+        case importing(done: Int, of: Int)
         /// Synced; how many runs came in last time.
         case synced(added: Int)
         case unavailable
@@ -37,6 +39,13 @@ final class HealthImporter {
     @ObservationIgnored var journal: JournalModel?
 
     @ObservationIgnored private let store = HKHealthStore()
+    /// A sync is running. Health's observers, coming back to the app and SYNC NOW
+    /// can all ask at once; only one runs, and it goes round again if asked meanwhile.
+    @ObservationIgnored private var running = false
+    @ObservationIgnored private var askedAgain = false
+    /// Workouts merged into the journal this many at a time, so a long first sync
+    /// shows its progress and keeps what it has done if the app is closed.
+    private static let batch = 20
     @ObservationIgnored private var observer: HKObserverQuery?
     @ObservationIgnored private var routeObserver: HKObserverQuery?
     private static let anchorKey = "healthAnchor"
@@ -150,8 +159,8 @@ final class HealthImporter {
         store.enableBackgroundDelivery(for: HKSeriesType.workoutRoute(), frequency: .immediate) { _, _ in }
     }
 
-    /// Fetches workouts from the start again, after a walks, hikes or rides
-    /// switch is turned on, so ones skipped before come in.
+    /// Fetches workouts from the start again, after a walks, hikes, rides or all
+    /// time switch is turned on, so ones skipped before come in.
     func syncFromStart() async {
         UserDefaults.standard.removeObject(forKey: Self.anchorKey)
         await sync()
@@ -160,6 +169,20 @@ final class HealthImporter {
     /// Fetches workouts added since the last sync and merges in the ones the
     /// runner's switches let through.
     func sync() async {
+        guard journal != nil else { return }
+        if running {
+            askedAgain = true
+            return
+        }
+        running = true
+        repeat {
+            askedAgain = false
+            await syncOnce()
+        } while askedAgain
+        running = false
+    }
+
+    private func syncOnce() async {
         guard let journal else { return }
         status = .syncing
         let settings = AppSettings.load()
@@ -186,26 +209,38 @@ final class HealthImporter {
             status = .failed
             return
         }
-        var runs: [HealthRun] = []
-        for workout in workouts {
-            var run = Self.run(from: workout)
-            guard Journal.shouldImport(run, walks: settings.importWalks, hikes: settings.importHikes,
-                                       rides: settings.importRides) else { continue }
-            // Reading from the start again: a workout already in the journal with its
-            // details saved needs only its numbers refreshed, not its whole route again.
-            if let saved = RunDetailsFile.load(run.id), (saved.formatVersion ?? 0) >= RunDetails.currentFormat,
-               !saved.isMissingRoute, journal.journal.entries.contains(where: { $0.healthID == run.id }) {
-                runs.append(run)
-                continue
+        // Only the workouts that will come in, newest first, so the latest show up first.
+        let deleted = Set(journal.journal.deletedHealthIDs ?? [])
+        let known = Set(journal.journal.entries.compactMap(\.healthID))
+        let since = Journal.importStart(allTime: settings.importAllTime)
+        let wanted = workouts
+            .map { ($0, Self.run(from: $0)) }
+            .filter { _, run in
+                !deleted.contains(run.id) && Journal.shouldImport(run, walks: settings.importWalks,
+                                                                  hikes: settings.importHikes, rides: settings.importRides,
+                                                                  since: since)
             }
-            if let details = await details(for: workout) {
+            .sorted { $0.1.start > $1.1.start }
+        var added = 0
+        var runs: [HealthRun] = []
+        for (index, (workout, start)) in wanted.enumerated() {
+            var run = start
+            // A workout already in the journal with its details saved needs only its
+            // numbers refreshed, not its whole route and heart rate read again.
+            if !(known.contains(run.id) && RunDetailsFile.exists(run.id)),
+               let details = await details(for: workout) {
                 try? RunDetailsFile.save(details)
                 run.bestEfforts = RunAnalysis.bestEfforts(details, activity: run.activity)
                 Self.addElevation(details, workout: workout, to: &run)
             }
             runs.append(run)
+            if runs.count >= Self.batch {
+                added += journal.importRuns(runs)
+                runs = []
+            }
+            if wanted.count > Self.batch { status = .importing(done: index + 1, of: wanted.count) }
         }
-        let added = journal.importRuns(runs)
+        added += journal.importRuns(runs)
         if let newAnchor { saveAnchor(newAnchor) }
         await backfillDetails()
         lastSync = Date()

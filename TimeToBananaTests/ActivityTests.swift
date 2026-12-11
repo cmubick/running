@@ -61,6 +61,24 @@ struct ActivityJournalTests {
         #expect(Journal.shouldImport(workout("d", .run, meters: 5000), walks: false, hikes: false, rides: false))
     }
 
+    @Test func importsThePast12MonthsUnlessAllTime() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 14)))
+        let start = try #require(Journal.importStart(now: now, allTime: false, calendar: calendar))
+        // 12 months to the day, not since January.
+        #expect(start == calendar.date(from: DateComponents(year: 2025, month: 12, day: 11)))
+        #expect(Journal.importStart(now: now, allTime: true, calendar: calendar) == nil)
+
+        func ride(daysAgo: Double) -> HealthRun {
+            HealthRun(id: "r\(daysAgo)", start: now.addingTimeInterval(-daysAgo * 86400), durationSeconds: 3600,
+                      meters: 20000, source: "Apple Watch", activity: .bike, indoor: false)
+        }
+        #expect(Journal.shouldImport(ride(daysAgo: 300), since: start))
+        #expect(!Journal.shouldImport(ride(daysAgo: 400), since: start))
+        #expect(Journal.shouldImport(ride(daysAgo: 4000), since: nil))
+    }
+
     @Test func importsKeepTheActivityAndIndoorFlag() {
         var journal = Journal()
         journal.merge([workout("w", .walk, meters: 3000), workout("t", .run, meters: 5000, indoor: true),

@@ -69,6 +69,8 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
     var importWalks = true
     var importHikes = true
     var importRides = true
+    /// Bring in every workout Health has, not just the past 12 months.
+    var importAllTime = false
     /// Cycling gear the rider has; the bike outfit uses it (requirements 11.7).
     var cyclingGear: [CyclingGear] = []
 
@@ -101,6 +103,7 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
         importWalks = (try? c.decodeIfPresent(Bool.self, forKey: .importWalks)) ?? d.importWalks
         importHikes = (try? c.decodeIfPresent(Bool.self, forKey: .importHikes)) ?? d.importHikes
         importRides = (try? c.decodeIfPresent(Bool.self, forKey: .importRides)) ?? d.importRides
+        importAllTime = (try? c.decodeIfPresent(Bool.self, forKey: .importAllTime)) ?? d.importAllTime
         cyclingGear = (try? c.decodeIfPresent([CyclingGear].self, forKey: .cyclingGear)) ?? d.cyclingGear
         experience = (try? c.decodeIfPresent(Experience.self, forKey: .experience)) ?? d.experience
         customFatigue = try? c.decodeIfPresent(Double.self, forKey: .customFatigue)
