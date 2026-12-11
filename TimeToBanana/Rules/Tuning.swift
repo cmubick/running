@@ -79,4 +79,9 @@ nonisolated enum Tuning {
     /// For estimating an hour from a day's low and high.
     static let coolestHour = 6.0
     static let warmestHour = 15.0
+
+    // MARK: Walks, hikes and rides (requirements 11)
+
+    /// Walks from Health shorter than this (half a mile) aren't imported.
+    static let shortestWalkMeters = Units.metersPerMile / 2
 }

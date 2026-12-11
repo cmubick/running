@@ -2,9 +2,11 @@
 //  HealthImporter.swift
 //  TimeToBanana
 //
-//  Brings running workouts from Apple Health into the Run Journal, read-only.
-//  Anything that writes runs to Health shows up: Apple Watch, Garmin Connect,
-//  Strava, Nike Run Club, COROS, Polar and others. After the runner turns it on,
+//  Brings running, walking, hiking and cycling workouts (requirements 11.2)
+//  from Apple Health into the journal, read-only. Anything that writes workouts
+//  to Health shows up: Apple Watch, Garmin Connect, Strava, Nike Run Club,
+//  COROS, Polar and others. Treadmills and stationary bikes come from the
+//  workout's indoor flag. Walks under half a mile are left out. After the runner turns it on,
 //  it keeps up by itself: an observer query with background delivery wakes the
 //  app when Health gets a new workout, and an anchored query fetches only what
 //  changed since last time. Health data never leaves the phone.
@@ -52,7 +54,27 @@ final class HealthImporter {
     private static let quantityTypes: [HKQuantityTypeIdentifier] = [
         .distanceWalkingRunning, .heartRate, .stepCount, .runningPower, .runningSpeed, .runningStrideLength,
         .runningVerticalOscillation, .runningGroundContactTime, .activeEnergyBurned,
+        // Rides.
+        .distanceCycling, .cyclingSpeed, .cyclingPower, .cyclingCadence,
     ]
+
+    /// The workout types that come in, and what each is in the journal.
+    private static let activities: [(HKWorkoutActivityType, Activity)] = [
+        (.running, .run), (.walking, .walk), (.hiking, .hike), (.cycling, .bike),
+    ]
+
+    static func activity(of workout: HKWorkout) -> Activity {
+        activities.first { $0.0 == workout.workoutActivityType }?.1 ?? .run
+    }
+
+    static func isIndoors(_ workout: HKWorkout) -> Bool {
+        (workout.metadata?[HKMetadataKeyIndoorWorkout] as? NSNumber)?.boolValue ?? false
+    }
+
+    /// Distance comes from a different type for rides.
+    static func distanceType(_ activity: Activity) -> HKQuantityTypeIdentifier {
+        activity == .bike ? .distanceCycling : .distanceWalkingRunning
+    }
 
     /// Asks for permission (Health shows its own sheet the first time), then syncs
     /// and starts watching for new runs.
@@ -121,11 +143,22 @@ final class HealthImporter {
         store.enableBackgroundDelivery(for: HKSeriesType.workoutRoute(), frequency: .immediate) { _, _ in }
     }
 
-    /// Fetches running workouts added since the last sync and merges them in.
+    /// Fetches workouts from the start again, after a walks, hikes or rides
+    /// switch is turned on, so ones skipped before come in.
+    func syncFromStart() async {
+        UserDefaults.standard.removeObject(forKey: Self.anchorKey)
+        await sync()
+    }
+
+    /// Fetches workouts added since the last sync and merges in the ones the
+    /// runner's switches let through.
     func sync() async {
         guard let journal else { return }
         status = .syncing
-        let predicate = HKQuery.predicateForWorkouts(with: .running)
+        let settings = AppSettings.load()
+        let predicate = NSCompoundPredicate(orPredicateWithSubpredicates: Self.activities.map {
+            HKQuery.predicateForWorkouts(with: $0.0)
+        })
         let anchor = loadAnchor()
         let (workouts, newAnchor, failed): ([HKWorkout], HKQueryAnchor?, Bool) = await withCheckedContinuation { continuation in
             let query = HKAnchoredObjectQuery(type: .workoutType(), predicate: predicate, anchor: anchor,
@@ -145,9 +178,12 @@ final class HealthImporter {
         var runs: [HealthRun] = []
         for workout in workouts {
             var run = Self.run(from: workout)
+            guard Journal.shouldImport(run, walks: settings.importWalks, hikes: settings.importHikes,
+                                       rides: settings.importRides) else { continue }
             if let details = await details(for: workout) {
                 try? RunDetailsFile.save(details)
-                run.bestEfforts = RunAnalysis.bestEfforts(details)
+                run.bestEfforts = RunAnalysis.bestEfforts(details, activity: run.activity)
+                Self.addElevation(details, workout: workout, to: &run)
             }
             runs.append(run)
         }
@@ -165,7 +201,7 @@ final class HealthImporter {
         // (like ignoring GPS jumps) reaches runs already imported.
         for id in journal.journal.entries.compactMap(\.healthID) {
             guard let saved = RunDetailsFile.load(id), (saved.formatVersion ?? 0) >= RunDetails.currentFormat else { continue }
-            let efforts = RunAnalysis.bestEfforts(saved)
+            let efforts = RunAnalysis.bestEfforts(saved, activity: saved.kind)
             let stored = journal.journal.entries.first { $0.healthID == id }?.bestEffortTimes ?? [:]
             if efforts != stored { journal.setBestEfforts(efforts, forHealthID: id) }
         }
@@ -181,7 +217,7 @@ final class HealthImporter {
             guard let uuid = UUID(uuidString: id), let workout = await workout(uuid),
                   let details = await details(for: workout) else { continue }
             try? RunDetailsFile.save(details)
-            journal.setBestEfforts(RunAnalysis.bestEfforts(details), forHealthID: id)
+            journal.setBestEfforts(RunAnalysis.bestEfforts(details, activity: details.kind), forHealthID: id)
         }
     }
 
@@ -191,7 +227,7 @@ final class HealthImporter {
         guard Self.isAvailable, let uuid = UUID(uuidString: id), let workout = await workout(uuid),
               let details = await details(for: workout) else { return false }
         try? RunDetailsFile.save(details)
-        journal?.setBestEfforts(RunAnalysis.bestEfforts(details), forHealthID: id)
+        journal?.setBestEfforts(RunAnalysis.bestEfforts(details, activity: details.kind), forHealthID: id)
         return true
     }
 
@@ -213,16 +249,20 @@ final class HealthImporter {
         func offset(_ date: Date) -> Double { date.timeIntervalSince(start) }
         var details = RunDetails(healthID: workout.uuid.uuidString, start: start, durationSeconds: workout.duration,
                                  source: workout.sourceRevision.source.name)
+        let activity = Self.activity(of: workout)
+        // Runs are saved without it, as they always were.
+        details.activity = activity == .run ? nil : activity
+        let distanceType = Self.distanceType(activity)
 
         // Distance, as it built up.
-        let distanceSamples = await quantitySamples(.distanceWalkingRunning, for: workout)
+        let distanceSamples = await quantitySamples(distanceType, for: workout)
         var total = 0.0
         details.distance = [TimedValue(t: 0, v: 0)]
         for sample in distanceSamples {
             total += sample.quantity.doubleValue(for: .meter())
             details.distance.append(TimedValue(t: offset(sample.endDate), v: total))
         }
-        let workoutMeters = workout.statistics(for: HKQuantityType(.distanceWalkingRunning))?
+        let workoutMeters = workout.statistics(for: HKQuantityType(distanceType))?
             .sumQuantity()?.doubleValue(for: .meter())
         details.workoutMeters = workoutMeters
         if distanceSamples.isEmpty, let workoutMeters {
@@ -265,12 +305,21 @@ final class HealthImporter {
             }
         }
         details.heartRate = await series(.heartRate, unit: HKUnit.count().unitDivided(by: .minute()))
-        details.cadence = await series(.stepCount, unit: .count(), perMinute: true)
-        details.power = await series(.runningPower, unit: .watt())
-        details.speed = await series(.runningSpeed, unit: HKUnit.meter().unitDivided(by: .second()))
-        details.strideLength = await series(.runningStrideLength, unit: .meter())
-        details.verticalOscillation = await series(.runningVerticalOscillation, unit: .meterUnit(with: .centi))
-        details.groundContactTime = await series(.runningGroundContactTime, unit: .secondUnit(with: .milli))
+        let metersPerSecond = HKUnit.meter().unitDivided(by: .second())
+        if activity == .bike {
+            details.cadence = await series(.cyclingCadence, unit: HKUnit.count().unitDivided(by: .minute()))
+            details.power = await series(.cyclingPower, unit: .watt())
+            details.speed = await series(.cyclingSpeed, unit: metersPerSecond)
+        } else {
+            details.cadence = await series(.stepCount, unit: .count(), perMinute: true)
+        }
+        if activity == .run {
+            details.power = await series(.runningPower, unit: .watt())
+            details.speed = await series(.runningSpeed, unit: metersPerSecond)
+            details.strideLength = await series(.runningStrideLength, unit: .meter())
+            details.verticalOscillation = await series(.runningVerticalOscillation, unit: .meterUnit(with: .centi))
+            details.groundContactTime = await series(.runningGroundContactTime, unit: .secondUnit(with: .milli))
+        }
         details.activeEnergyKilocalories = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?
             .sumQuantity()?.doubleValue(for: .kilocalorie())
         details.route = await route(for: workout).map { location in
@@ -346,10 +395,20 @@ final class HealthImporter {
     }
 
     static func run(from workout: HKWorkout) -> HealthRun {
-        let distance = workout.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()
+        let activity = activity(of: workout)
+        let distance = workout.statistics(for: HKQuantityType(distanceType(activity)))?.sumQuantity()
         return HealthRun(id: workout.uuid.uuidString, start: workout.startDate, durationSeconds: workout.duration,
                          meters: distance?.doubleValue(for: .meter()),
-                         source: workout.sourceRevision.source.name)
+                         source: workout.sourceRevision.source.name,
+                         activity: activity, indoor: isIndoors(workout))
+    }
+
+    /// Meters climbed and the highest point, for hike records: from the route's
+    /// altitudes, else the climb the watch saved with the workout.
+    static func addElevation(_ details: RunDetails, workout: HKWorkout, to run: inout HealthRun) {
+        run.climbMeters = RunAnalysis.elevationGain(details.route)
+            ?? (workout.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter())
+        run.highestMeters = RunAnalysis.highestPoint(details)
     }
 
     #if DEBUG

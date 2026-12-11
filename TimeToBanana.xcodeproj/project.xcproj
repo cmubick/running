@@ -58,7 +58,7 @@
         "INFOPLIST_FILE": "TimeToBanana/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "TTB Running",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.health-fitness",
-        "INFOPLIST_KEY_NSHealthShareUsageDescription": "Time to Banana reads your runs from Apple Health so they show up in your journal, ready for notes. Nothing leaves your phone.",
+        "INFOPLIST_KEY_NSHealthShareUsageDescription": "Time to Banana reads your runs, walks, hikes and rides from Apple Health so they show up in your journal, ready for notes. Nothing leaves your phone.",
         "INFOPLIST_KEY_NSHealthUpdateUsageDescription[config=Debug]": "Debug builds only: saves a sample run to Health for testing the import.",
         "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Time to Banana uses your location to get the weather where you run. It never leaves your phone except to ask for the forecast.",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",

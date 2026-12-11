@@ -98,14 +98,24 @@ nonisolated struct JournalEntry: Codable, Equatable, Identifiable, Sendable {
     /// Records (record distance raw values) the runner said weren't real, like a
     /// GPS jump. The run stays; it just doesn't count for those.
     var ignoredRecords: [String]?
+    /// Run, walk, hike or bike. Nil in journals saved before walks, hikes and
+    /// rides, and for runs since: nil means a run. Use `kind`.
+    var activity: Activity?
+    /// True for a treadmill or stationary bike. Use `isIndoors`.
+    var indoor: Bool?
+    /// Meters climbed, from Health's route, for hike records.
+    var climbMeters: Double?
+    /// The highest point reached, in meters above sea level, for hike records.
+    var highestMeters: Double?
 
     var isRace: Bool { race != nil }
 
-    /// The name to show: the title, else the race name, else "Run".
+    /// The name to show: the title, else the race name, else "Run", "Walk",
+    /// "Hike", "Ride" or "Treadmill run".
     var displayTitle: String {
         if !title.trimmingCharacters(in: .whitespaces).isEmpty { return title }
         if let race, !race.name.isEmpty { return race.name }
-        return "Run"
+        return isIndoors ? kind.indoorNoun : kind.noun
     }
 
     /// Seconds per `unit`, when there's a distance and a time.
@@ -141,18 +151,26 @@ nonisolated struct Journal: Codable, Equatable, Sendable {
     }
 
     /// Races pinned at the top: upcoming or waiting for results, soonest first.
-    func pinned(now: Date = Date(), calendar: Calendar = .current) -> [JournalEntry] {
+    /// With an activity, only that activity's races (the journal's filter chips).
+    func pinned(_ activity: Activity? = nil, now: Date = Date(), calendar: Calendar = .current) -> [JournalEntry] {
         entries.filter { entry in
-            guard let race = entry.race, !race.dismissed else { return false }
+            guard let race = entry.race, !race.dismissed, activity.map({ entry.kind == $0 }) ?? true else { return false }
             return Journal.status(of: entry, now: now, calendar: calendar) != .done
         }
         .sorted { $0.date < $1.date }
     }
 
-    /// Everything else, newest first.
-    func list(now: Date = Date(), calendar: Calendar = .current) -> [JournalEntry] {
+    /// Everything else, newest first. With an activity, only that activity.
+    func list(_ activity: Activity? = nil, now: Date = Date(), calendar: Calendar = .current) -> [JournalEntry] {
         let pinnedIDs = Set(pinned(now: now, calendar: calendar).map(\.id))
-        return entries.filter { !pinnedIDs.contains($0.id) }.sorted { $0.date > $1.date }
+        return entries.filter { !pinnedIDs.contains($0.id) && (activity.map { a in $0.kind == a } ?? true) }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// The activities with at least one entry, in the usual order, for the filter chips.
+    var activities: [Activity] {
+        let used = Set(entries.map(\.kind))
+        return Activity.allCases.filter(used.contains)
     }
 
     mutating func save(_ entry: JournalEntry) {
@@ -176,9 +194,18 @@ nonisolated struct Journal: Codable, Equatable, Sendable {
 
     /// Stops a run counting for a record, without deleting it.
     mutating func ignoreRecord(_ distance: RecordDistance, in id: UUID) {
+        ignoreRecord(key: distance.rawValue, in: id)
+    }
+
+    /// Stops a workout counting for its longest, most climb or highest point.
+    mutating func ignoreRecord(_ kind: FarthestRecord.Kind, in id: UUID) {
+        ignoreRecord(key: kind.rawValue, in: id)
+    }
+
+    private mutating func ignoreRecord(key: String, in id: UUID) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         var ignored = entries[index].ignoredRecords ?? []
-        if !ignored.contains(distance.rawValue) { ignored.append(distance.rawValue) }
+        if !ignored.contains(key) { ignored.append(key) }
         entries[index].ignoredRecords = ignored
     }
 
@@ -281,6 +308,13 @@ nonisolated struct HealthRun: Equatable, Sendable {
     var source: String
     /// The fastest efforts inside the run, if Health had the detail to work them out.
     var bestEfforts: [RecordDistance: Double] = [:]
+    /// Run, walk, hike or bike, from the workout's type.
+    var activity: Activity = .run
+    /// A treadmill or stationary bike, from the workout's indoor flag.
+    var indoor = false
+    /// Meters climbed and the highest point, from the route's altitudes.
+    var climbMeters: Double?
+    var highestMeters: Double?
 }
 
 extension Journal {
@@ -320,15 +354,20 @@ extension JournalEntry {
         durationSeconds = run.durationSeconds
         if let meters = run.meters, meters > 0 { distanceMeters = meters }
         healthSource = run.source
+        kind = run.activity
+        isIndoors = run.indoor
+        if let climb = run.climbMeters { climbMeters = climb }
+        if let highest = run.highestMeters { highestMeters = highest }
         if !run.bestEfforts.isEmpty {
             bestEfforts = Dictionary(uniqueKeysWithValues: run.bestEfforts.map { ($0.key.rawValue, $0.value) })
         }
     }
 
-    /// A hand-typed run (not from Health, not a race) on the run's day, with no
-    /// distance or one within 10% of it.
+    /// A hand-typed workout of the same activity (not from Health, not a race) on
+    /// the workout's day, with no distance or one within 10% of it.
     nonisolated func matchesByHand(_ run: HealthRun, calendar: Calendar) -> Bool {
-        guard healthID == nil, race == nil, calendar.isDate(date, inSameDayAs: run.start) else { return false }
+        guard healthID == nil, race == nil, kind == run.activity,
+              calendar.isDate(date, inSameDayAs: run.start) else { return false }
         guard let mine = distanceMeters, let theirs = run.meters, theirs > 0 else { return true }
         return abs(mine - theirs) / theirs <= 0.1
     }
@@ -348,12 +387,14 @@ extension RaceDistance {
 }
 
 extension JournalEntry {
-    /// Marks a run (say, one from Apple Health) as a race that's already been run:
-    /// the distance becomes the race distance and the time its finish time. The
-    /// title, notes, feeling and Health link stay.
+    /// Marks a workout (say, one from Apple Health) as a race that's already been
+    /// done: the distance becomes the race distance and the time its finish time.
+    /// The title, notes, feeling, activity and Health link stay. Only runs snap to
+    /// the 5K, 10K, half and marathon; other races keep their own distance.
     nonisolated mutating func makeRace() {
         guard race == nil else { return }
-        let distance = distanceMeters.map(RaceDistance.closest(to:)) ?? .fiveK
+        let distance = distanceMeters.map { kind == .run ? RaceDistance.closest(to: $0) : .custom(meters: $0) }
+            ?? .fiveK
         var info = RaceInfo(name: title, distance: distance)
         if let durationSeconds { info.result = RaceResult(finishSeconds: durationSeconds) }
         race = info
@@ -371,17 +412,19 @@ extension JournalEntry {
 }
 
 extension Journal {
-    /// Races on the same day as a run, for "this was my race": a run from Health can
-    /// fill in the results of a race already in the journal.
+    /// Races of the same activity on the same day as a workout, for "this was my
+    /// race": a workout from Health can fill in the results of a race already in
+    /// the journal.
     nonisolated func races(sameDayAs entry: JournalEntry, calendar: Calendar = .current) -> [JournalEntry] {
-        entries.filter { $0.race != nil && $0.id != entry.id && $0.healthID == nil
+        entries.filter { $0.race != nil && $0.id != entry.id && $0.healthID == nil && $0.kind == entry.kind
             && calendar.isDate($0.date, inSameDayAs: entry.date) }
     }
 
-    /// Every race a run could be linked to (not already linked to a Health run),
-    /// closest in date first, so the race you mean is usually at the top.
+    /// Every race of the same activity a workout could be linked to (not already
+    /// linked to a Health workout), closest in date first, so the race you mean is
+    /// usually at the top.
     nonisolated func linkableRaces(for entry: JournalEntry) -> [JournalEntry] {
-        entries.filter { $0.race != nil && $0.id != entry.id && $0.healthID == nil }
+        entries.filter { $0.race != nil && $0.id != entry.id && $0.healthID == nil && $0.kind == entry.kind }
             .sorted { abs($0.date.timeIntervalSince(entry.date)) < abs($1.date.timeIntervalSince(entry.date)) }
     }
 
@@ -401,6 +444,9 @@ extension Journal {
         race.bestEfforts = run.bestEfforts
         race.distanceMeters = run.distanceMeters
         race.durationSeconds = run.durationSeconds
+        race.indoor = run.indoor
+        race.climbMeters = run.climbMeters
+        race.highestMeters = run.highestMeters
         if race.race?.result == nil { race.race?.result = RaceResult() }
         if race.race?.result?.finishSeconds == nil { race.race?.result?.finishSeconds = run.durationSeconds }
         if race.feeling == nil { race.feeling = run.feeling }

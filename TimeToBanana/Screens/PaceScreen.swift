@@ -109,7 +109,7 @@ struct PaceScreen: View {
                         ForEach(journal.records, id: \.distance) { record in
                             Button("\(record.distance.name.capitalized) PR · \(PaceMath.time(record.seconds))") {
                                 Haptics.tick()
-                                kind = record.distance.paceInput
+                                if let input = record.distance.paceInput { kind = input }
                                 text = TimeDigitsField.digits(for: record.seconds)
                             }
                         }

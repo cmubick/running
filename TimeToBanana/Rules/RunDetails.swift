@@ -67,6 +67,15 @@ nonisolated struct RunDetails: Codable, Equatable, Sendable {
     var segments: [RunSegment] = []
     /// Bumped when the importer changes what it saves, so older files are fetched again.
     var formatVersion: Int?
+    /// Run, walk, hike or bike. Missing in files saved before walks, hikes and
+    /// rides came in: those are runs. For rides, `cadence` is pedal turns a minute,
+    /// `power` and `speed` are the bike's.
+    var activity: Activity?
+
+    var kind: Activity { activity ?? .run }
+
+    /// A treadmill or stationary bike, from the workout's indoor flag.
+    var isIndoors: Bool { metadata["HKIndoorWorkout"] == "1" }
 
     static let currentFormat = 2
 
@@ -102,6 +111,7 @@ nonisolated struct RunDetails: Codable, Equatable, Sendable {
         workoutMeters = try? c.decodeIfPresent(Double.self, forKey: .workoutMeters)
         segments = (try? c.decodeIfPresent([RunSegment].self, forKey: .segments)) ?? []
         formatVersion = try? c.decodeIfPresent(Int.self, forKey: .formatVersion)
+        activity = try? c.decodeIfPresent(Activity.self, forKey: .activity)
     }
 }
 
@@ -201,31 +211,37 @@ nonisolated enum RunAnalysis {
 
     /// Faster than a runner goes, except in a sprint: 9 m/s is a 2:59 mile pace.
     static let maxRunningSpeed = 9.0
+    /// Faster than a rider goes, except downhill in a race: 25 m/s is 90 km/h.
+    static let maxRidingSpeed = 25.0
+
+    static func maxSpeed(_ activity: Activity) -> Double {
+        activity == .bike ? maxRidingSpeed : maxRunningSpeed
+    }
 
     /// The distance stream with GPS jumps taken out: no stretch between two
-    /// samples counts for more than `maxRunningSpeed` would cover.
-    static func despiked(_ distance: [TimedValue]) -> [TimedValue] {
+    /// samples counts for more than `maxSpeed` would cover.
+    static func despiked(_ distance: [TimedValue], maxSpeed: Double = maxRunningSpeed) -> [TimedValue] {
         guard var previous = distance.first else { return [] }
         var out = [previous]
         var total = previous.v
         for sample in distance.dropFirst() {
             let step = max(0, sample.v - previous.v)
             let dt = max(0, sample.t - previous.t)
-            total += min(step, dt * maxRunningSpeed)
+            total += min(step, dt * maxSpeed)
             out.append(TimedValue(t: sample.t, v: total))
             previous = sample
         }
         return out
     }
 
-    /// Best efforts at every record distance the run covers, ignoring GPS jumps
-    /// and anything faster than the world record.
-    static func bestEfforts(_ details: RunDetails) -> [RecordDistance: Double] {
+    /// Best efforts at every one of the activity's record distances the workout
+    /// covers, ignoring GPS jumps and anything faster than the world record.
+    static func bestEfforts(_ details: RunDetails, activity: Activity = .run) -> [RecordDistance: Double] {
         var efforts: [RecordDistance: Double] = [:]
-        let distanceRun = despiked(details.distance)
-        for distance in RecordDistance.allCases {
+        let distanceRun = despiked(details.distance, maxSpeed: maxSpeed(activity))
+        for distance in RecordDistance.distances(for: activity) {
             if let seconds = bestEffort(meters: distance.meters, in: distanceRun),
-               distance.isPossible(seconds) {
+               distance.isPossible(seconds, activity) {
                 efforts[distance] = seconds
             }
         }
@@ -334,6 +350,13 @@ nonisolated enum RunAnalysis {
             }
         }
         return gain
+    }
+
+    /// The highest point, evened out so one GPS altitude spike doesn't count.
+    static func highestPoint(_ details: RunDetails) -> Double? {
+        let smooth = smoothedElevation(details)
+        if let top = smooth.map(\.v).max() { return top }
+        return details.route.compactMap(\.altitude).max()
     }
 
     static func elevationChange(_ route: [RoutePoint], from: Double, to: Double) -> Double? {

@@ -65,6 +65,10 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
 
     /// Bring runs in from Apple Health, and keep them coming.
     var healthImport = false
+    /// Which other workouts come in from Health with the runs (requirements 11.2).
+    var importWalks = true
+    var importHikes = true
+    var importRides = true
 
     // Pace (requirements 4.4).
     /// No longer used: race estimates always slow down with distance (Chris,
@@ -92,6 +96,9 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
         glovesFrom = (try? c.decodeIfPresent(Double.self, forKey: .glovesFrom)) ?? d.glovesFrom
         dynamicPacing = (try? c.decodeIfPresent(Bool.self, forKey: .dynamicPacing)) ?? d.dynamicPacing
         healthImport = (try? c.decodeIfPresent(Bool.self, forKey: .healthImport)) ?? d.healthImport
+        importWalks = (try? c.decodeIfPresent(Bool.self, forKey: .importWalks)) ?? d.importWalks
+        importHikes = (try? c.decodeIfPresent(Bool.self, forKey: .importHikes)) ?? d.importHikes
+        importRides = (try? c.decodeIfPresent(Bool.self, forKey: .importRides)) ?? d.importRides
         experience = (try? c.decodeIfPresent(Experience.self, forKey: .experience)) ?? d.experience
         customFatigue = try? c.decodeIfPresent(Double.self, forKey: .customFatigue)
     }

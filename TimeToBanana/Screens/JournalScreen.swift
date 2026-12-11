@@ -4,14 +4,15 @@
 //
 //  The Run Journal (requirements 5): upcoming races pinned on top as cards
 //  with a countdown, then every run and race, newest first. Swipe a row to
-//  delete it (with a confirm); tap to edit.
+//  delete it (with a confirm); tap to edit. With walks, hikes or rides in it,
+//  chips at the top show one activity at a time (requirements 11.1).
 //
 
 import SwiftUI
 
 /// Which editor sheet is open.
 enum JournalSheet: Identifiable {
-    case newRun, newRace
+    case newRun(Activity), newRace(Activity)
     case edit(UUID)
     case results(UUID)
     case celebrate(UUID)
@@ -19,8 +20,8 @@ enum JournalSheet: Identifiable {
 
     var id: String {
         switch self {
-        case .newRun: "run"
-        case .newRace: "race"
+        case .newRun(let activity): "run-\(activity.rawValue)"
+        case .newRace(let activity): "race-\(activity.rawValue)"
         case .edit(let id): "edit-\(id)"
         case .results(let id): "results-\(id)"
         case .celebrate(let id): "celebrate-\(id)"
@@ -39,6 +40,10 @@ struct JournalScreen: View {
     @State private var farDown = false
     /// Briefly true to stop the list coasting before scrolling to the top.
     @State private var holdScroll = false
+    /// The filter chip: nil for ALL.
+    @State private var filter: Activity?
+    /// What the records panel shows; follows the chips.
+    @State private var recordsActivity: Activity = .run
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,17 +52,22 @@ struct JournalScreen: View {
             List {
                 Group {
                     HStack(spacing: 8) {
-                        addButton("+ RUN") { sheet = .newRun }
-                        addButton("+ RACE") { sheet = .newRace }
+                        let adding = filter ?? .run
+                        addButton("+ " + adding.noun.uppercased()) { sheet = .newRun(adding) }
+                        addButton("+ RACE") { sheet = .newRace(adding) }
                     }
                     .id(Self.top)
+                    if journal.journal.activities.count > 1 {
+                        filterChips
+                    }
                     if HealthImporter.isAvailable && (!app.settings.healthImport || journal.journal.entries.isEmpty) {
                         HealthPanel(compact: true)
                     }
-                    if !journal.records.isEmpty {
-                        RecordsPanel(sheet: $sheet)
+                    if Activity.allCases.contains(where: { hasRecords($0) }) {
+                        RecordsPanel(sheet: $sheet, activity: $recordsActivity,
+                                     choices: Activity.allCases.filter { hasRecords($0) })
                     }
-                    let pinned = journal.journal.pinned()
+                    let pinned = journal.journal.pinned(filter)
                     let shown = showAllPinned ? pinned : Array(pinned.prefix(Journal.pinnedShown))
                     ForEach(shown) { entry in
                         RaceCard(entry: entry, sheet: $sheet)
@@ -70,8 +80,8 @@ struct JournalScreen: View {
                             PixelText("+\(pinned.count - shown.count) MORE", scale: 2, color: Palette.banana)
                         }
                     }
-                    let list = journal.journal.list()
-                    if list.isEmpty && pinned.isEmpty {
+                    let list = journal.journal.list(filter)
+                    if list.isEmpty && pinned.isEmpty && filter == nil {
                         PixelPanel {
                             VStack(alignment: .leading, spacing: 8) {
                                 PixelText("NOTHING HERE YET", scale: 2, color: Palette.banana)
@@ -136,9 +146,13 @@ struct JournalScreen: View {
         }
         .sheet(item: $sheet) { which in
             switch which {
-            case .newRun: EntryEditor(entry: JournalEntry(date: Date()), sheet: $sheet)
-            case .newRace: EntryEditor(entry: JournalEntry(date: nextSaturday(),
-                                                           race: RaceInfo(name: "", distance: .fiveK)), sheet: $sheet)
+            case .newRun(let activity):
+                EntryEditor(entry: JournalEntry(date: Date(), activity: activity == .run ? nil : activity), sheet: $sheet)
+            case .newRace(let activity):
+                EntryEditor(entry: JournalEntry(date: nextSaturday(),
+                                                race: RaceInfo(name: "", distance: activity == .run ? .fiveK
+                                                    : .custom(meters: activity == .bike ? 40000 : 5000)),
+                                                activity: activity == .run ? nil : activity), sheet: $sheet)
             case .edit(let id):
                 if let entry = journal.entry(id) { EntryEditor(entry: entry, sheet: $sheet) }
             case .results(let id):
@@ -161,6 +175,42 @@ struct JournalScreen: View {
             Text("It can't be brought back.")
         }
         .onAppear(perform: countdownSound)
+    }
+
+    /// ALL, RUN, WALK, HIKE, BIKE.
+    private var filterChips: some View {
+        HStack(spacing: 6) {
+            chip(nil)
+            ForEach(Activity.allCases, id: \.self) { chip($0) }
+        }
+    }
+
+    private func chip(_ activity: Activity?) -> some View {
+        let chosen = filter == activity
+        return Button {
+            Haptics.tick()
+            Sounds.shared.play(.click)
+            filter = activity
+            if let activity, hasRecords(activity) { recordsActivity = activity }
+        } label: {
+            Group {
+                if let activity {
+                    PixelImage(canvas: ActivityArt.canvas(activity, color: chosen ? Palette.black : Palette.white), scale: 2)
+                } else {
+                    PixelText("ALL", scale: 2, color: chosen ? Palette.black : Palette.white,
+                              shadow: chosen ? nil : Palette.black)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 20)
+        }
+        .buttonStyle(PixelButtonStyle(fill: chosen ? Palette.banana : Palette.panelLight,
+                                      edge: chosen ? Palette.gold : Palette.black))
+        .accessibilityLabel(activity.map { "Show \($0.noun.lowercased())s only" } ?? "Show everything")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private func hasRecords(_ activity: Activity) -> Bool {
+        !journal.records(activity).isEmpty || !journal.journal.farthestRecords(activity).isEmpty
     }
 
     private func addButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -231,8 +281,12 @@ struct EntryRow: View {
         PixelPanel {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
-                    PixelText(Format.dayMonth(entry.date) + " · " + Format.weekday(entry.date), scale: 1,
-                              color: Palette.lightGrey)
+                    HStack(spacing: 6) {
+                        PixelImage(canvas: ActivityArt.canvas(entry.kind, indoors: entry.isIndoors, color: Palette.lightGrey),
+                                   scale: 1, label: entry.isIndoors ? entry.kind.indoorNoun : entry.kind.noun)
+                        PixelText(Format.dayMonth(entry.date) + " · " + Format.weekday(entry.date), scale: 1,
+                                  color: Palette.lightGrey)
+                    }
                     PixelText(entry.displayTitle, scale: 2, color: entry.isRace ? Palette.banana : Palette.white)
                     PixelText(details(unit), scale: 1, color: Palette.lightGrey)
                     if let source = entry.healthSource {
@@ -257,6 +311,13 @@ struct EntryRow: View {
                         }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("\(record.distance.name.capitalized) personal record")
+                    } else if let record = journal.farthestRecord(for: entry) {
+                        VStack(spacing: 2) {
+                            PixelImage(canvas: MiscArt.medalCanvas(), scale: 2)
+                            PixelText(record.kind.name, scale: 1, color: Palette.banana)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(record.kind.name.capitalized) record")
                     }
                     if let race = entry.race, Journal.beatGoal(race) {
                         PixelImage(canvas: MiscArt.trophyCanvas(), scale: 2, label: "Beat the goal")
@@ -286,8 +347,11 @@ struct EntryRow: View {
             if let meters = entry.distanceMeters { parts.append(JournalFormat.distance(meters, unit)) }
             if let seconds = entry.durationSeconds { parts.append(PaceMath.time(seconds)) }
         }
-        if let pace = entry.pace(unit), entry.race?.result?.outcome ?? .finished == .finished {
-            parts.append(JournalFormat.pace(pace, unit))
+        if let pace = entry.pace(unit), entry.race?.result?.outcome ?? .finished == .finished, entry.kind != .hike {
+            parts.append(ActivityFormat.paceOrSpeed(secondsPerUnit: pace, unit, entry.kind))
+        }
+        if entry.kind == .hike, let climb = entry.climbMeters, climb > 0 {
+            parts.append(ActivityFormat.elevation(climb, unit) + " UP")
         }
         return parts.joined(separator: " · ")
     }
