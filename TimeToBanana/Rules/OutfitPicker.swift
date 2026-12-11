@@ -32,6 +32,10 @@ nonisolated enum OutfitReason: Equatable, Sendable {
     case preference
     /// The runner swapped it.
     case swapped
+    /// Hiking gear.
+    case trail
+    /// Always on a bike.
+    case helmet
 }
 
 nonisolated struct OutfitAdvice: Equatable, Sendable {
@@ -61,13 +65,18 @@ nonisolated enum RunnerMoodRule: Sendable {
 }
 
 nonisolated enum OutfitPicker {
-    /// Feels like, shifted for the runner and the run.
-    static func runTemperature(feelsLike: Double, warmth: RunsWarmth, runType: RunType) -> Double {
-        feelsLike + Tuning.warmthOffset(warmth) + Tuning.runTypeOffset(runType)
+    /// Feels like, shifted for the runner and the run. Walks, hikes and rides make
+    /// less heat than a run, so they shift it down instead (dress warmer).
+    static func runTemperature(feelsLike: Double, warmth: RunsWarmth, runType: RunType,
+                               activity: Activity = .run, hikeEffort: HikeEffort = .medium) -> Double {
+        let shift = activity == .run ? Tuning.runTypeOffset(runType) : Tuning.activityOffset(activity, hikeEffort)
+        return feelsLike + Tuning.warmthOffset(warmth) + shift
     }
 
-    static func advice(for weather: WeatherMoment, settings: AppSettings, runType: RunType = .easy) -> OutfitAdvice {
-        let t = runTemperature(feelsLike: weather.feelsLike, warmth: settings.runsWarmth, runType: runType)
+    static func advice(for weather: WeatherMoment, settings: AppSettings, runType: RunType = .easy,
+                       activity: Activity = .run, hikeEffort: HikeEffort = .medium) -> OutfitAdvice {
+        let t = runTemperature(feelsLike: weather.feelsLike, warmth: settings.runsWarmth, runType: runType,
+                               activity: activity, hikeEffort: hikeEffort)
         var outfit = Outfit()
         var reasons: [OutfitLineItem: OutfitReason] = [:]
         let longBottoms: BottomsItem = settings.longBottoms == .tights ? .tights : .pants
@@ -185,6 +194,7 @@ nonisolated enum OutfitPicker {
             reasons[.extra(.water)] = .heat
         }
         if outfit.extras.contains(.treadmill) { reasons[.extra(.treadmill)] = .tooCold }
+        addActivityGear(&outfit, reasons: &reasons, activity: activity, t: t, weather: weather, gear: settings.cyclingGear)
 
         // Everything else is there because of the temperature.
         let advice = OutfitAdvice(outfit: outfit, reasons: [:], runTemperature: t,
@@ -212,7 +222,11 @@ nonisolated enum OutfitPicker {
             return T.allCases.indices.contains(to) ? T.allCases[to] : nil
         }
         switch item {
-        case .head(let head): return next(head).map { .head($0) }
+        case .head(let head):
+            // Runners' hats only: a sun hat or helmet stays put.
+            guard let index = HeadItem.swaps.firstIndex(of: head) else { return nil }
+            let to = index + step
+            return HeadItem.swaps.indices.contains(to) ? .head(HeadItem.swaps[to]) : nil
         case .top(let top): return next(top).map { .top($0) }
         case .jacket(let jacket): return next(jacket).map { .jacket($0) }
         case .hands(let hands): return next(hands).map { .hands($0) }

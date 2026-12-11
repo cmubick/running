@@ -43,6 +43,27 @@ nonisolated enum Tuning {
         }
     }
 
+    /// Walks, hikes and rides make less heat than a run (requirements 11.7): a
+    /// runner dresses for 15 to 20 °F warmer than it feels, a walker for 5 to 10,
+    /// so the table is read about 10 °F colder. Harder hikes move back toward a
+    /// run; a ride is a walk plus the wind you make.
+    static func activityOffset(_ activity: Activity, _ hike: HikeEffort = .medium) -> Double {
+        switch activity {
+        case .run: 0
+        case .walk: -10
+        case .hike:
+            switch hike {
+            case .easy: -10
+            case .medium: -5
+            case .hard: 0
+            }
+        case .bike: -13
+        }
+    }
+
+    /// Hiking boots instead of trail shoes below this run temperature.
+    static let bootsBelow = 35.0
+
     // MARK: Weather
 
     /// A rain chance at or above this counts as rain.

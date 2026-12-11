@@ -29,6 +29,9 @@ final class WearModel {
     /// Nil for now.
     var date: Date?
     var runType: RunType = .easy
+    /// Run, walk, hike or bike (requirements 11.7), and how hard a hike is.
+    var activity: Activity = .run
+    var hikeEffort: HikeEffort = .medium
     private(set) var status: Status = .idle
     private(set) var weather: WeatherMoment?
     /// When `weather` was fetched.
@@ -57,6 +60,8 @@ final class WearModel {
         var hourly: any HourlyWeatherSource = WeatherKitSource()
         #if DEBUG
         if let fake = defaults.string(forKey: "fakeWeather") { hourly = FakeWeatherSource(kind: fake) }
+        // `-wearActivity bike` opens the Wear tab on a walk, hike or ride, for screenshots.
+        if let kind = defaults.string(forKey: "wearActivity"), let picked = Activity(rawValue: kind) { activity = picked }
         #endif
         // Forecasts stop at 10 days (decided 2026-11-30). The long-range and
         // typical-weather seams stay, empty, in case that changes.
@@ -81,7 +86,8 @@ final class WearModel {
 
     func advice(settings: AppSettings) -> OutfitAdvice? {
         guard let weather else { return nil }
-        var advice = OutfitPicker.advice(for: weather, settings: settings, runType: runType)
+        var advice = OutfitPicker.advice(for: weather, settings: settings, runType: runType, activity: activity,
+                                         hikeEffort: hikeEffort)
         for (_, item) in swaps {
             advice.outfit = advice.outfit.replacing(item)
             advice.reasons[item] = .swapped

@@ -294,3 +294,31 @@ struct PaceSettingsPanel: View {
         }
     }
 }
+
+/// Cycling gear the rider has, for the bike outfit on the Wear tab
+/// (requirements 11.7). All off: a ride dresses in everyday clothes.
+struct CyclingGearPanel: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        PixelPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    PixelImage(canvas: ActivityArt.canvas(.bike), scale: 2)
+                    PixelText("CYCLING GEAR", scale: 2, color: Palette.banana)
+                }
+                PixelText("TURN ON WHAT YOU HAVE. RIDES DRESS IN EVERYDAY CLOTHES UNTIL YOU DO.", scale: 1,
+                          color: Palette.lightGrey)
+                ForEach(CyclingGear.allCases, id: \.self) { gear in
+                    PixelToggleRow(title: gear.name, isOn: Binding(
+                        get: { app.settings.cyclingGear.contains(gear) },
+                        set: { on in
+                            var all = app.settings.cyclingGear.filter { $0 != gear }
+                            if on { all.append(gear) }
+                            app.settings.cyclingGear = CyclingGear.allCases.filter(all.contains)
+                        }))
+                }
+            }
+        }
+    }
+}

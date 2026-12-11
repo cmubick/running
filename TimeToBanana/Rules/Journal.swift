@@ -163,7 +163,7 @@ nonisolated struct Journal: Codable, Equatable, Sendable {
     /// Everything else, newest first. With an activity, only that activity.
     func list(_ activity: Activity? = nil, now: Date = Date(), calendar: Calendar = .current) -> [JournalEntry] {
         let pinnedIDs = Set(pinned(now: now, calendar: calendar).map(\.id))
-        return entries.filter { !pinnedIDs.contains($0.id) && (activity.map { a in $0.kind == a } ?? true) }
+        return entries.filter { entry in !pinnedIDs.contains(entry.id) && (activity.map { entry.kind == $0 } ?? true) }
             .sorted { $0.date > $1.date }
     }
 

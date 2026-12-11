@@ -432,6 +432,129 @@ enum ClothingIcons {
         "............",
     ]
 
+
+    // MARK: Walks, hikes and rides (requirements 11.7)
+
+    static let sunHat = [
+        "............",
+        "............",
+        "....oooo....",
+        "...oxxxxo...",
+        "...oxlxxo...",
+        "...oddddo...",
+        ".oxxxxxxxxo.",
+        "oxxxxxxxxxxo",
+        ".oooooooooo.",
+        "............",
+        "............",
+        "............",
+    ]
+
+    static let helmet = [
+        "............",
+        "...oooooo...",
+        "..oxwxxwxo..",
+        ".oxxxxxxxxxo",
+        ".oxwxxwxxwxo",
+        "oxxxxxxxxxxo",
+        "oddddddddddo",
+        ".oo......oo.",
+        "..k......k..",
+        "...k....k...",
+        "....kkkk....",
+        "............",
+    ]
+
+    static let trailShoes = [
+        "............",
+        "............",
+        "............",
+        "............",
+        "............",
+        "............",
+        "..ooooo.....",
+        ".oxxxxxoo...",
+        ".oxlxlxxxoo.",
+        "oxxxxxxxxxxo",
+        "okkkkkkkkkko",
+        ".k.k.k.k.k..",
+    ]
+
+    static let hikingBoots = [
+        "............",
+        "............",
+        "..ooooo.....",
+        "..oxdxo.....",
+        "..oxwxo.....",
+        "..oxdxo.....",
+        ".oxxwxxoo...",
+        ".oxxxxxxxo..",
+        "oxxxxxxxxxxo",
+        "oxxxxxxxxxxo",
+        "okkkkkkkkkko",
+        ".k.k.k.k.k..",
+    ]
+
+    static let pack = [
+        "............",
+        "...oooooo...",
+        "..oxxxxxxo..",
+        "..oddddddo..",
+        "..oxxxxxxob.",
+        "..oxlxxxxobb",
+        "..oxxxxxxobb",
+        "..oxxxxxxobb",
+        "..oddddddobb",
+        "..oxxxxxxo..",
+        "...oooooo...",
+        "............",
+    ]
+
+    static let spareLayer = [
+        "............",
+        "............",
+        "............",
+        "..oooooooo..",
+        ".oxxxlxxxxo.",
+        ".oxxxlxxxxo.",
+        ".oddddddddo.",
+        ".oxxxxxxxxo.",
+        ".oxxxxxxxxo.",
+        ".oddddddddo.",
+        "..oooooooo..",
+        "............",
+    ]
+
+    static let shoeCovers = [
+        "............",
+        "............",
+        "............",
+        "............",
+        "............",
+        "...oooo.....",
+        "..okkkko....",
+        "..okkkkkoo..",
+        ".okkkwkkkko.",
+        "okkkkkkkkkko",
+        "oddddddddddo",
+        ".oooooooooo.",
+    ]
+
+    static let helmetCap = [
+        "............",
+        "............",
+        "............",
+        "............",
+        "....oooo....",
+        "...oxxxxo...",
+        "..oxlxxlxo..",
+        "..oxxxxxxo..",
+        "..okkkkkkoo.",
+        "............",
+        "............",
+        "............",
+    ]
+
     static func template(for item: OutfitLineItem) -> [String] {
         switch item {
         case .head(let head):
@@ -441,6 +564,8 @@ enum ClothingIcons {
             case .cap: return cap
             case .headband: return headband
             case .beanie: return beanie
+            case .sunHat: return sunHat
+            case .helmet: return helmet
             }
         case .top(let top):
             switch top {
@@ -483,6 +608,12 @@ enum ClothingIcons {
             case .water: return water
             case .treadmill: return treadmill
             case .rainJacketOptional: return rainJacket
+            case .trailShoes: return trailShoes
+            case .hikingBoots: return hikingBoots
+            case .pack: return pack
+            case .spareLayer: return spareLayer
+            case .shoeCovers: return shoeCovers
+            case .helmetCap: return helmetCap
             }
         }
     }
@@ -497,7 +628,10 @@ enum ClothingIcons {
         case .hands: color = PixelColor(look.glovesColor)
         case .bottoms: color = PixelColor(look.bottomsColor)
         case .socks: color = PixelColor(look.shoesColor)
-        case .extra(.rainJacketOptional): color = PixelColor(look.jacketColor)
+        case .extra(.rainJacketOptional), .extra(.spareLayer): color = PixelColor(look.jacketColor)
+        case .extra(.pack): color = Palette.khaki
+        case .extra(.trailShoes), .extra(.hikingBoots): color = PixelColor(0x9C6C3C)
+        case .extra(.helmetCap): color = PixelColor(look.hatColor)
         case .extra: color = Palette.grey
         }
         // Black clothes get a lighter outline so they still read on the dark panel.
@@ -516,6 +650,7 @@ enum ClothingIcons {
     static var allTemplates: [[String]] {
         [visor, cap, headband, beanie, singlet, shortSleeve, longSleeve, longSleeveBase, vest, lightJacket,
          rainJacket, insulated, lightGloves, mittens, shorts, capris, tights, pants, windPants, gaiter, socks,
-         woolSocks, sunglasses, sunscreen, reflective, water, treadmill]
+         woolSocks, sunglasses, sunscreen, reflective, water, treadmill, sunHat, helmet, trailShoes, hikingBoots,
+         pack, spareLayer, shoeCovers, helmetCap]
     }
 }

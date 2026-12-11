@@ -88,6 +88,10 @@ nonisolated enum Format {
             return "YOUR SETTING"
         case .swapped:
             return "YOUR PICK FOR THIS RUN"
+        case .trail:
+            return "FOR THE TRAIL"
+        case .helmet:
+            return "ALWAYS ON A BIKE"
         }
     }
 

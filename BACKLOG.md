@@ -81,5 +81,5 @@ was decided while building, and what's left.
       flag spacing for long workouts
 - [x] Music: intensity layers for the run songs, speed-following arrangement,
       new walk, hike and ride songs
-- [ ] Wear: activity row, walk and hike shifts, hike difficulty and gear,
+- [x] Wear: activity row, walk and hike shifts, hike difficulty and gear,
       bike shift, helmet, optional cycling gear on ME

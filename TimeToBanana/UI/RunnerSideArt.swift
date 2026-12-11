@@ -93,6 +93,10 @@ enum RunnerSideArt {
             row(4, 5, 11); row(5, 5, 6)
         case .beanie:
             row(0, 7, 8, brim: true); row(1, 6, 10); row(2, 5, 11); row(3, 5, 11); row(4, 5, 11, brim: true)
+        case .sunHat:
+            row(1, 6, 10); row(2, 5, 11); row(3, 2, 14, brim: true)
+        case .helmet:
+            row(0, 6, 10); row(1, 5, 12); row(2, 4, 12); row(3, 4, 6, brim: true)
         }
         return pixels
     }

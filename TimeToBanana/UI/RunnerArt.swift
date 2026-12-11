@@ -251,6 +251,27 @@ enum RunnerArt {
                 "....kkkkkkkkkk....",
                 "...kk........kk...",
             ]
+        case .sunHat:
+            return [
+                "..................",
+                "..................",
+                "......cccccc......",
+                ".....cccccccc.....",
+                ".....cccccccc.....",
+                "..kkkkkkkkkkkkkk..",
+            ]
+        case .helmet:
+            // A bike helmet with vents, and its straps down past the ears.
+            return [
+                "......cccccc......",
+                "....cccpccpccc....",
+                "...cccccccccccc...",
+                "...cccpccccpccc...",
+                "...kkkkkkkkkkkk...",
+                "...k..........k...",
+                "...k..........k...",
+                "....k........k....",
+            ]
         }
     }
 
