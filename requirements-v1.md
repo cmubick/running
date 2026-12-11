@@ -493,6 +493,8 @@ A race is **upcoming** until its date passes, then **awaiting results**, then
   sending the route to a third party, so it isn't used.
 - **Privacy:** Health data stays on the phone; nothing is collected.
 - **Android:** Health Connect later, the same way.
+- **Walks, hikes and rides** come in too, with their own replays, music and
+  records: see section 11.
 
 ---
 
@@ -635,6 +637,135 @@ domain.
 
 ---
 
+## 11. Walks, hikes and rides (Chris, 2026-12-11)
+
+The app grows from runs to four activities: **run, walk, hike and bike**, each
+also indoors (treadmill or stationary bike). Walks, hikes and rides come in
+together in one release. Lines marked *(a guess)* are open to change.
+
+### 11.1 The journal
+
+- Every entry gets an **activity** (run, walk, hike, bike) and an **indoor**
+  flag. Saved as new optional fields, so a missing activity means run and
+  older journals load unchanged. As always, the saved names never change once
+  shipped.
+- The list shows a small pixel icon for each activity, with ALL / RUN / WALK /
+  HIKE / BIKE filter chips at the top *(a guess)*.
+- **Anything can be a race**: a walk 5K, a hike race, a bike race or a century
+  ride. Runs keep the 5K, 10K, half and marathon choices; the other activities
+  use custom distances *(a guess)*. WAS THIS A RACE? works the same for all
+  four, and a race's activity picks its outfit, replay and music.
+
+### 11.2 Apple Health import
+
+- Imports running, walking, hiking and cycling workouts. Indoor ones are
+  recognized from the workout's indoor flag: treadmill runs and walks, and
+  stationary bike rides.
+- **Walks under half a mile are skipped**, even ones started by hand on the
+  watch, so short walks don't flood the journal. (The watch's "it looks like
+  you're walking" prompts only save a workout if you accept them, so this
+  floor is the main filter.)
+- A switch for each of walks, hikes and rides on ME, all on by default *(a
+  guess)*.
+- Rides read Health's cycling distance, speed, power and cadence, so Health
+  asks once more for those types. Walks and hikes use the walking and running
+  distance already read.
+- IMPORT MY RUNS becomes IMPORT MY WORKOUTS; the permission text and privacy
+  page say walks, hikes and rides too.
+- **Android:** Health Connect has the same exercise types (walking, hiking,
+  biking, stationary biking, treadmill running).
+
+### 11.3 Records
+
+- The PERSONAL RECORDS panel gets a filter button at the top to switch it
+  between run, walk, hike and bike. Records never mix activities.
+- **Run:** as now. **Walk:** fastest mile, 5K and 10K, and the longest walk
+  *(a guess)*. **Bike:** fastest 10 mi, 20K, 40K and 100K, and the longest ride
+  *(a guess)*. **Hike:** longest hike, most climb and highest point; no speed
+  records.
+- Best efforts inside a longer workout count only for that activity.
+
+### 11.4 Run page (the workout page)
+
+- **Walk:** like a run, with pace. Running form numbers hide.
+- **Hike:** elevation gain and the elevation chart lead, next to distance;
+  time is shown, pace is played down (small, near the bottom).
+- **Bike:** speed in mph or km/h instead of pace, cadence in rpm, power if
+  recorded. Mile or km splits as for runs.
+- The units setting carries over: pace for runs and walks, speed for bikes.
+
+### 11.5 Replay
+
+The map, HUD, scrubber and stop rule stay the same. What changes is the
+side-scroller window:
+
+- **Walker:** a new side-on sprite with a heel-first stride, a small arm
+  swing and no bounce. The dog comes along. At a stop they stand and look
+  around instead of spinning.
+- **Hiker:** a new sprite with a pack and poles, in a more dramatic version of
+  the terrain the map shows: tall pines in woods, boulders and meadow in the
+  open, a lake with mountains behind near water, and a far mountain skyline,
+  on a dirt trail. The ground is drawn steeper than for runs *(a guess: six
+  times the real grade instead of four)*. The dog comes along.
+- **Cyclist:** a new bike and rider. **The lean follows the speed:** sitting
+  up on an easy spin, bent over more as it gets faster, tucked at the top
+  *(a guess: three postures, around 12 and 20 mph)*. Pedals turn with the
+  cadence when Health has it, else with the speed. **Helmet always on.** No
+  dog on rides for now. At a stop, the rider puts a foot down.
+- **Indoors:** a gym scene. Treadmill runs and walks show you on a treadmill
+  with the belt moving; your dog is on its own treadmill next to you.
+  Stationary rides show you on a gym bike, no dog. With no route there's no
+  map, so the gym fills the replay with the HUD over it *(a guess)*.
+- **Flags:** one each mile or km, as now, for most workouts. Rides and hikes
+  long enough to crowd the 30 seconds space them out *(a guess: every 5 mi or
+  km past 20)*.
+
+### 11.6 Music that follows the speed
+
+- **Every replay's music follows the speed as it plays**, runs included,
+  replacing the pick-by-length rule in 5.5. Faster stretches are more intense,
+  slower ones calmer. Since the whole route is known before playing, the
+  soundtrack is still written ahead of time: each bar takes its intensity
+  from the speed at that point of the replay, so there's no live engine.
+- **Intensity** comes in steps *(a guess: four)*: drums thin to full, the
+  bass from long notes to chugging, the lead coming in at the top. It changes
+  only at bar lines so it stays musical. Each activity has its own speed bands
+  in `Tuning`.
+- **Runs:** today's pop punk songs, rearranged into intensity layers.
+- **Walks:** new calm songs in major keys, slower (around 100 to 120 bpm),
+  soft drums, no palm-muted chugging. They lift gently on brisk stretches.
+- **Hikes:** calm like walks *(a guess)*, with intensity from the climb rather
+  than the speed, since speed is played down for hikes.
+- **Rides:** new songs with the widest range, from easy cruising to flat out.
+- Races keep their fanfare. Two songs a kind and a new key each time round, as
+  now.
+
+### 11.7 What to Wear
+
+- The home (Wear) tab gets an **activity row**: RUN, WALK, HIKE, BIKE. Runs
+  keep the EASY / WORKOUT / LONG / RACE row.
+- **Walk:** dress for less extra warmth than a run, because walking makes less
+  heat *(a guess: 5 to 10 °F warmer than it feels, not 15 to 20)*.
+- **Hike:** asks EASY, MEDIUM or HARD. An easy hike dresses like a walk; harder
+  hikes make more heat, so the shift moves toward a run's. Hikes add trail
+  shoes or boots, a pack with water, and a spare layer, plus a sun hat when
+  it's sunny *(a guess, needs new clothing art)*.
+- **Bike:** everyday clothes by default, with only a temperature shift for
+  the wind you make *(a guess: dress as for a walk, a little warmer)*. The
+  helmet always shows. **Cycling gear** is an option on ME: turn on items like
+  shoe covers, bib shorts, a cycling jersey, arm and leg warmers, full-finger
+  gloves and a cap under the helmet, and the outfit uses them.
+- The pace calculator stays running only.
+
+### 11.8 Still open
+
+- **The app's name.** "Runner Tools" no longer fits. Chris is leaning toward
+  something about what to wear or an 8-bit activity tracker; not decided.
+- Walk and bike record distances, the posture speeds, intensity bands, the
+  hike shifts and the indoor replay are first guesses to try on a phone.
+
+---
+
 ## 10. Decisions and open questions
 
 ### Decided (2026-11-30)
@@ -663,3 +794,4 @@ domain.
     Lambda) and who pays for it. Light use should fit free tiers.
 15. **The nine other dogs:** the list in 3.7 is a suggestion.
 16. **TTB on race results:** keep the optional field in 5.2?
+17. **A new name** now that the app covers walks, hikes and rides (section 11.8).

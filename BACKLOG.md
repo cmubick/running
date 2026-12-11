@@ -34,12 +34,21 @@ was decided while building, and what's left.
   so they read on the banana at icon size. Easy to change in `LogoArt.swift`
   and `make_icon.swift`.
 
+- **2026-12-11: walks, hikes and rides** (Chris). Requirements section 11:
+  four activities plus indoor, anything can be a race, walks under half a mile
+  aren't imported, records filtered by activity, new walker, hiker and cyclist
+  sprites (lean follows speed, helmet always, no dog on rides), a gym scene
+  for treadmill and stationary bike, replay music that follows the speed for
+  every activity, and an activity row on the Wear tab with hike difficulty and
+  optional cycling gear.
+
 ## Open questions (built behind seams, not blocking)
 
 13. AccuWeather price for 11 to 45 days out.
 14. Where the token server runs (needed for Android and for long-range sources).
 15. The nine dogs besides Angie.
 16. Keep the optional TTB field on race results?
+17. A new name now that it isn't only for runners.
 
 ## v1 to do
 
@@ -58,3 +67,19 @@ was decided while building, and what's left.
 - [ ] Turn on GitHub Pages for `main` → `/docs` once the repo is public
 - [ ] App Store screenshots
 - [ ] Android port with parity tests
+
+## Walks, hikes and rides to do
+
+- [ ] Journal: activity and indoor fields, icons, filter chips, races in any activity
+- [ ] Health import: walking, hiking and cycling workouts, the half-mile walk
+      floor, indoor flag, cycling data types, per-activity switches
+- [ ] Records: filter button, walk, hike and bike records
+- [ ] Workout page: pace or speed, hike elevation first, bike cadence and power
+- [ ] Art: walker, hiker (pack, poles, trail scenery), cyclist and bike (three
+      postures), gym, treadmills (runner and dog), stationary bike
+- [ ] Replay: new sprites, hike terrain, foot-down and look-around stops,
+      flag spacing for long workouts
+- [ ] Music: intensity layers for the run songs, speed-following arrangement,
+      new walk, hike and ride songs
+- [ ] Wear: activity row, walk and hike shifts, hike difficulty and gear,
+      bike shift, helmet, optional cycling gear on ME
