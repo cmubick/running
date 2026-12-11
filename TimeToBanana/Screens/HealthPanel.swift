@@ -3,7 +3,8 @@
 //  TimeToBanana
 //
 //  Turning the Apple Health import on and off, and how the last sync went.
-//  On ME, and at the top of the journal until it's on.
+//  On ME, and at the top of the journal until it's on. On ME, switches for
+//  walks, hikes and rides (requirements 11.2); runs always come in.
 //
 
 import SwiftUI
@@ -15,6 +16,7 @@ struct HealthPanel: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        @Bindable var app = app
         let importer = HealthImporter.shared
         PixelPanel {
             VStack(alignment: .leading, spacing: 10) {
@@ -36,13 +38,18 @@ struct HealthPanel: View {
                         }
                     }
                     if !compact {
-                        PixelText("MISSING RUNS? IN THE HEALTH APP, CHECK THAT TTB RUNNING CAN READ WORKOUTS, AND THAT YOUR WATCH'S APP (GARMIN CONNECT, STRAVA...) WRITES TO HEALTH. FOR RUNS TO COME IN WHILE THE APP IS CLOSED, LEAVE BACKGROUND APP REFRESH ON.",
+                        PixelText("ALONG WITH YOUR RUNS:", scale: 1, color: Palette.lightGrey)
+                        switchRow("WALKS", isOn: $app.settings.importWalks)
+                        PixelText("WALKS UNDER HALF A MILE STAY OUT.", scale: 1, color: Palette.lightGrey)
+                        switchRow("HIKES", isOn: $app.settings.importHikes)
+                        switchRow("RIDES", isOn: $app.settings.importRides)
+                        PixelText("MISSING WORKOUTS? IN THE HEALTH APP, CHECK THAT TTB RUNNING CAN READ WORKOUTS, AND THAT YOUR WATCH'S APP (GARMIN CONNECT, STRAVA...) WRITES TO HEALTH. FOR WORKOUTS TO COME IN WHILE THE APP IS CLOSED, LEAVE BACKGROUND APP REFRESH ON.",
                                   scale: 1, color: Palette.lightGrey)
                     }
                 } else {
-                    PixelText("Bring in your runs from Apple Health, Garmin, Strava and anything else that saves to Health, then add notes. New runs keep coming in by themselves.",
+                    PixelText("Bring in your runs, walks, hikes and rides from Apple Health, Garmin, Strava and anything else that saves to Health, then add notes. New ones keep coming in by themselves.",
                               scale: 2)
-                    button("IMPORT MY RUNS", fill: Palette.green, edge: Palette.darkGreen) {
+                    button("IMPORT MY WORKOUTS", fill: Palette.green, edge: Palette.darkGreen) {
                         app.settings.healthImport = true
                         Task { await importer.turnOn() }
                     }
@@ -55,11 +62,20 @@ struct HealthPanel: View {
         switch status {
         case .off, .syncing: return "SYNCING..."
         case .synced(let added):
-            let new = added == 0 ? "NO NEW RUNS" : (added == 1 ? "1 NEW RUN" : "\(added) NEW RUNS")
-            return "UP TO DATE: \(new). NEW RUNS COME IN BY THEMSELVES."
+            let new = added == 0 ? "NOTHING NEW" : (added == 1 ? "1 NEW WORKOUT" : "\(added) NEW WORKOUTS")
+            return "UP TO DATE: \(new). NEW ONES COME IN BY THEMSELVES."
         case .unavailable: return "APPLE HEALTH ISN'T ON THIS DEVICE."
         case .failed: return "COULDN'T READ APPLE HEALTH. TRY SYNC NOW."
         }
+    }
+
+    /// A walks, hikes or rides switch. Turning one on fetches from the start, so
+    /// the ones skipped while it was off come in.
+    private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        PixelToggleRow(title: title, isOn: Binding(get: { isOn.wrappedValue }, set: { on in
+            isOn.wrappedValue = on
+            if on { Task { await HealthImporter.shared.syncFromStart() } }
+        }))
     }
 
     private func button(_ title: String, fill: PixelColor, edge: PixelColor, action: @escaping () -> Void) -> some View {

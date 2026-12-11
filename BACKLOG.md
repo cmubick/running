@@ -70,16 +70,16 @@ was decided while building, and what's left.
 
 ## Walks, hikes and rides to do
 
-- [ ] Journal: activity and indoor fields, icons, filter chips, races in any activity
-- [ ] Health import: walking, hiking and cycling workouts, the half-mile walk
+- [x] Journal: activity and indoor fields, icons, filter chips, races in any activity
+- [x] Health import: walking, hiking and cycling workouts, the half-mile walk
       floor, indoor flag, cycling data types, per-activity switches
-- [ ] Records: filter button, walk, hike and bike records
-- [ ] Workout page: pace or speed, hike elevation first, bike cadence and power
-- [ ] Art: walker, hiker (pack, poles, trail scenery), cyclist and bike (three
+- [x] Records: filter button, walk, hike and bike records
+- [x] Workout page: pace or speed, hike elevation first, bike cadence and power
+- [x] Art: walker, hiker (pack, poles, trail scenery), cyclist and bike (three
       postures), gym, treadmills (runner and dog), stationary bike
-- [ ] Replay: new sprites, hike terrain, foot-down and look-around stops,
+- [x] Replay: new sprites, hike terrain, foot-down and look-around stops,
       flag spacing for long workouts
-- [ ] Music: intensity layers for the run songs, speed-following arrangement,
+- [x] Music: intensity layers for the run songs, speed-following arrangement,
       new walk, hike and ride songs
-- [ ] Wear: activity row, walk and hike shifts, hike difficulty and gear,
+- [x] Wear: activity row, walk and hike shifts, hike difficulty and gear,
       bike shift, helmet, optional cycling gear on ME

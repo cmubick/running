@@ -43,6 +43,27 @@ nonisolated enum Tuning {
         }
     }
 
+    /// Walks, hikes and rides make less heat than a run (requirements 11.7): a
+    /// runner dresses for 15 to 20 °F warmer than it feels, a walker for 5 to 10,
+    /// so the table is read about 10 °F colder. Harder hikes move back toward a
+    /// run; a ride is a walk plus the wind you make.
+    static func activityOffset(_ activity: Activity, _ hike: HikeEffort = .medium) -> Double {
+        switch activity {
+        case .run: 0
+        case .walk: -10
+        case .hike:
+            switch hike {
+            case .easy: -10
+            case .medium: -5
+            case .hard: 0
+            }
+        case .bike: -13
+        }
+    }
+
+    /// Hiking boots instead of trail shoes below this run temperature.
+    static let bootsBelow = 35.0
+
     // MARK: Weather
 
     /// A rain chance at or above this counts as rain.
@@ -79,4 +100,38 @@ nonisolated enum Tuning {
     /// For estimating an hour from a day's low and high.
     static let coolestHour = 6.0
     static let warmestHour = 15.0
+
+    // MARK: Walks, hikes and rides (requirements 11)
+
+    /// Walks from Health shorter than this (half a mile) aren't imported.
+    static let shortestWalkMeters = Units.metersPerMile / 2
+
+    // MARK: The replay (requirements 11.5)
+
+    /// The replay draws hills this many times steeper than they are, so the grade shows.
+    static let gradeScale = 4.0
+    /// Hikes, more dramatic still.
+    static let hikeGradeScale = 6.0
+    /// Past this many miles or km, flags go every 5 instead of every 1.
+    static let crowdedFlags = 20.0
+    /// The cyclist bends over from this speed, and tucks from the next.
+    static let ridingBentMph = 12.0
+    static let ridingTuckedMph = 20.0
+
+    // MARK: Replay music (requirements 11.6)
+
+    /// Where each step of the music's intensity starts (1, 2 and 3; below the
+    /// first is 0): the speed as a share of the workout's usual speed, or for
+    /// hikes the grade (0.04 is 4% uphill). Rides swing widest.
+    static func musicBands(_ activity: Activity) -> [Double] {
+        switch activity {
+        case .run: [0.85, 0.97, 1.06]
+        case .walk: [0.85, 0.97, 1.08]
+        case .hike: [-0.02, 0.04, 0.10]
+        case .bike: [0.75, 0.93, 1.07]
+        }
+    }
+
+    /// With no distance to follow (some indoor workouts), the music sits here.
+    static let musicWithoutDistance = 2
 }

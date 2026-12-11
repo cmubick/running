@@ -10,6 +10,9 @@ import Foundation
 
 nonisolated enum HeadItem: String, CaseIterable, Codable, Sendable {
     case none, visor, cap, headband, beanie
+    /// For hikes in the sun, and a bike's helmet (requirements 11.7). Not in a
+    /// runner's warmer-cooler swaps.
+    case sunHat, helmet
 
     var name: String {
         switch self {
@@ -18,8 +21,13 @@ nonisolated enum HeadItem: String, CaseIterable, Codable, Sendable {
         case .cap: "RUNNING CAP"
         case .headband: "EAR WARMER"
         case .beanie: "BEANIE"
+        case .sunHat: "SUN HAT"
+        case .helmet: "HELMET"
         }
     }
+
+    /// The head items a runner steps through with − and +, coolest first.
+    static let swaps: [HeadItem] = [.none, .visor, .cap, .headband, .beanie]
 }
 
 nonisolated enum TopItem: String, CaseIterable, Codable, Sendable {
@@ -90,6 +98,10 @@ nonisolated enum SocksItem: String, CaseIterable, Codable, Sendable {
 /// Things that go with an outfit rather than replacing anything.
 nonisolated enum ExtraItem: String, CaseIterable, Codable, Sendable {
     case sunglasses, sunscreen, reflective, water, treadmill, rainJacketOptional
+    // Hikes.
+    case trailShoes, hikingBoots, pack, spareLayer
+    // Cycling gear.
+    case shoeCovers, helmetCap
 
     var name: String {
         switch self {
@@ -99,6 +111,12 @@ nonisolated enum ExtraItem: String, CaseIterable, Codable, Sendable {
         case .water: "CARRY WATER"
         case .treadmill: "CONSIDER THE TREADMILL"
         case .rainJacketOptional: "LIGHT RAIN JACKET (OPTIONAL)"
+        case .trailShoes: "TRAIL SHOES"
+        case .hikingBoots: "HIKING BOOTS"
+        case .pack: "A PACK WITH WATER"
+        case .spareLayer: "A SPARE LAYER IN THE PACK"
+        case .shoeCovers: "SHOE COVERS"
+        case .helmetCap: "CAP UNDER THE HELMET"
         }
     }
 }

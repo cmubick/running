@@ -169,3 +169,41 @@ struct FeelingPicker: View {
         }
     }
 }
+
+/// Run, walk, hike or bike, as four icon buttons, and INDOORS (a treadmill or
+/// stationary bike) for the ones that can be.
+struct ActivityPicker: View {
+    @Binding var activity: Activity
+    @Binding var indoors: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel("ACTIVITY")
+            HStack(spacing: 6) {
+                ForEach(Activity.allCases, id: \.self) { choice in
+                    let chosen = activity == choice
+                    Button {
+                        Haptics.tick()
+                        Sounds.shared.play(.click)
+                        activity = choice
+                        if !choice.canBeIndoors { indoors = false }
+                    } label: {
+                        VStack(spacing: 4) {
+                            PixelImage(canvas: ActivityArt.canvas(choice, color: chosen ? Palette.black : Palette.white),
+                                       scale: 2)
+                            PixelText(choice.name, scale: 1, color: chosen ? Palette.black : Palette.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PixelButtonStyle(fill: chosen ? Palette.banana : Palette.panelLight,
+                                                  edge: chosen ? Palette.gold : Palette.black))
+                    .accessibilityLabel(choice.noun)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                }
+            }
+            if activity.canBeIndoors {
+                PixelToggleRow(title: activity == .bike ? "STATIONARY BIKE" : "TREADMILL", isOn: $indoors)
+            }
+        }
+    }
+}

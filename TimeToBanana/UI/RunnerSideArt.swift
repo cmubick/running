@@ -7,6 +7,19 @@
 //  joints, so a 6-frame running stride is just a table of joint positions. The
 //  same body-part letters as RunnerArt, so the outfit and colors match.
 //
+//  Walkers and hikers (requirements 11.5) use the same figure with their own
+//  gait: a heel-first stride, a small arm swing and no bounce. Hikers carry a
+//  pack and a pole.
+//
+
+/// How the side-on figure moves.
+enum SideGait {
+    case run, walk, hike
+    /// Standing still, for stops.
+    case stand
+    /// Standing with a pack and pole.
+    case standHike
+}
 
 enum RunnerSideArt {
     static let width = 18
@@ -80,6 +93,10 @@ enum RunnerSideArt {
             row(4, 5, 11); row(5, 5, 6)
         case .beanie:
             row(0, 7, 8, brim: true); row(1, 6, 10); row(2, 5, 11); row(3, 5, 11); row(4, 5, 11, brim: true)
+        case .sunHat:
+            row(1, 6, 10); row(2, 5, 11); row(3, 2, 14, brim: true)
+        case .helmet:
+            row(0, 6, 10); row(1, 5, 12); row(2, 4, 12); row(3, 4, 6, brim: true)
         }
         return pixels
     }
@@ -104,12 +121,43 @@ enum RunnerSideArt {
         ((-1, 4), (1, 6)),
     ]
 
-    static func canvas(look: RunnerLook, outfit: Outfit, frame: Int) -> PixelCanvas {
+    /// A walk: a shorter stride with straighter legs, landing heel first.
+    private static let walkLegs: [((Int, Int), (Int, Int))] = [
+        ((2, 6), (4, 11)),    // heel reaches forward
+        ((1, 6), (2, 12)),    // heel down
+        ((0, 6), (0, 12)),    // under the body
+        ((-1, 6), (-2, 12)),
+        ((-1, 6), (-4, 11)),  // up on the toes
+        ((1, 5), (0, 11)),    // swinging through
+    ]
+
+    /// A small swing, elbows a little bent.
+    private static let walkArms: [((Int, Int), (Int, Int))] = [
+        ((-1, 4), (-2, 7)),   // back
+        ((-1, 4), (-1, 8)),
+        ((0, 4), (0, 8)),
+        ((0, 4), (2, 7)),     // forward
+        ((0, 4), (0, 8)),
+        ((-1, 4), (-1, 8)),
+    ]
+
+    private static let standLegs: [((Int, Int), (Int, Int))] = Array(repeating: ((0, 6), (0, 12)), count: 6)
+    private static let standArms: [((Int, Int), (Int, Int))] = Array(repeating: ((0, 4), (0, 8)), count: 6)
+
+    static func canvas(look: RunnerLook, outfit: Outfit, frame: Int, gait: SideGait = .run) -> PixelCanvas {
         let f = ((frame % frames) + frames) % frames
         let colors = RunnerArt.partColors(look: look, outfit: outfit)
         var figure = PixelCanvas(width: width, height: height)
-        // Bob: up on the push, down on landing.
-        let bob = (f == 2 || f == 5) ? 1 : 0
+        let legs: [((Int, Int), (Int, Int))]
+        let arms: [((Int, Int), (Int, Int))]
+        switch gait {
+        case .run: (legs, arms) = (Self.legs, Self.arms)
+        case .walk, .hike: (legs, arms) = (walkLegs, walkArms)
+        case .stand, .standHike: (legs, arms) = (standLegs, standArms)
+        }
+        let hiking = gait == .hike || gait == .standHike
+        // Bob: up on the push, down on landing. Walkers don't bounce.
+        let bob = gait == .run && (f == 2 || f == 5) ? 1 : 0
         /// (x, y) from the top-left.
         func put(_ x: Int, _ y: Int, _ key: Character, shade: Bool = false) {
             guard var color = colors[key] else { return }
@@ -132,8 +180,10 @@ enum RunnerSideArt {
             line(k, a, "C", thick: true, shade: far)
             put(a.0, a.1, "A", shade: far)
             put(a.0 + 1, a.1, "A", shade: far)
-            // The shoe points forward, with its sole underneath.
-            for dx in 0...3 { put(a.0 + dx, a.1 + 1, "F", shade: far) }
+            // The shoe points forward, with its sole underneath. A walker's front
+            // foot lands on the heel, toes up.
+            let heelFirst = gait != .run && phase % frames == 0
+            for dx in 0...3 { put(a.0 + dx, a.1 + 1 - (heelFirst && dx == 3 ? 1 : 0), "F", shade: far) }
         }
         func arm(_ phase: Int, far: Bool) {
             let (elbow, hand) = arms[phase % frames]
@@ -142,10 +192,34 @@ enum RunnerSideArt {
             line(e, h, "L", thick: false, shade: far)
             put(h.0, h.1, "P", shade: far)
             put(h.0 + 1, h.1, "P", shade: far)
+            // A hiker's pole: from the hand down to the trail, planted a little ahead.
+            if hiking {
+                let tip = (h.0 + 3, 31)
+                let steps = max(1, tip.1 - h.1)
+                for s in 1...steps {
+                    let x = h.0 + 1 + (tip.0 - h.0 - 1) * s / steps
+                    let y = h.1 + s
+                    guard x >= 0, x < width else { continue }
+                    let color = far ? PixelColor(0x8C8C9C) : PixelColor(0xBCBCC8)
+                    figure.set(x, height - 1 - (y + bob), y >= 30 ? Palette.black : color)
+                }
+            }
         }
-        // Far side first, then the body, then the near side over it.
+        // Far side first, then the pack and body, then the near side over it.
         leg(f + 3, far: true)
         arm(f, far: true)
+        if hiking {
+            // A pack on the back: a khaki bag with a darker flap and strap.
+            let pack = PixelColor(0x9C7C44), flap = PixelColor(0x6C5428)
+            for y in 11...19 {
+                for x in 3...6 { figure.set(x, height - 1 - (y + bob), y <= 12 ? flap : pack) }
+            }
+            figure.set(4, height - 1 - (16 + bob), flap)
+            figure.set(5, height - 1 - (16 + bob), flap)
+            // A water bottle in the side pocket.
+            figure.set(3, height - 1 - (18 + bob), Palette.steel)
+            figure.set(3, height - 1 - (17 + bob), Palette.steel)
+        }
         for (y, row) in (head + torso).enumerated() {
             for (x, key) in row.enumerated() where key != "." { put(x, y, key) }
         }

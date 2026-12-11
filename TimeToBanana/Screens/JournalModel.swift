@@ -42,6 +42,16 @@ final class JournalModel {
                                   durationSeconds: 3420, feeling: 1))
         journal.save(JournalEntry(date: day(-5), title: "Parkrun", distanceMeters: 5040, durationSeconds: 1418,
                                   feeling: 4))
+        // A walk, a hike, a ride and a treadmill run.
+        journal.save(JournalEntry(date: day(-2, 18), title: "Walk with Angie", distanceMeters: Units.metersPerMile * 2.1,
+                                  durationSeconds: 2460, feeling: 4, activity: .walk))
+        journal.save(JournalEntry(date: day(-4, 9), title: "Dog Mountain", distanceMeters: Units.metersPerMile * 6.9,
+                                  durationSeconds: 14400, feeling: 3, activity: .hike, climbMeters: 870,
+                                  highestMeters: 880))
+        journal.save(JournalEntry(date: day(-6, 10), distanceMeters: 40500, durationSeconds: 5400, feeling: 3,
+                                  activity: .bike))
+        journal.save(JournalEntry(date: day(-8, 6), distanceMeters: Units.metersPerMile * 3, durationSeconds: 1620,
+                                  indoor: true))
         var result = RaceResult(finishSeconds: 2680, overallPlace: 48, genderPlace: 30, ageGroupPlace: 5,
                                 bananaSeconds: 95)
         result.outcome = .finished
@@ -58,12 +68,20 @@ final class JournalModel {
     }
     #endif
 
-    /// The best mile, 5K, 10K, half and marathon.
+    /// The best mile, 5K, 10K, half and marathon run.
     var records: [PersonalRecord] { journal.personalRecords() }
 
-    /// The distance an entry holds the record for, if it does.
+    /// An activity's fastest times.
+    func records(_ activity: Activity) -> [PersonalRecord] { journal.personalRecords(activity) }
+
+    /// The distance an entry holds its activity's record for, if it does.
     func record(for entry: JournalEntry) -> PersonalRecord? {
-        records.first { $0.entryID == entry.id }
+        journal.personalRecords(entry.kind).first { $0.entryID == entry.id }
+    }
+
+    /// The longest, most climb or highest point an entry holds, if any.
+    func farthestRecord(for entry: JournalEntry) -> FarthestRecord? {
+        journal.farthestRecords(entry.kind).first { $0.entryID == entry.id }
     }
 
     func save(_ entry: JournalEntry) {
@@ -102,6 +120,12 @@ final class JournalModel {
     /// "Not a real record": the run stays, but doesn't count for that distance.
     func ignoreRecord(_ distance: RecordDistance, in id: UUID) {
         journal.ignoreRecord(distance, in: id)
+        write()
+    }
+
+    /// "Not a real record" for a longest, most climb or highest point.
+    func ignoreRecord(_ kind: FarthestRecord.Kind, in id: UUID) {
+        journal.ignoreRecord(kind, in: id)
         write()
     }
 

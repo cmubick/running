@@ -2,7 +2,8 @@
 //  EntryEditor.swift
 //  TimeToBanana
 //
-//  Adding or editing a run or a race, and a race's results.
+//  Adding or editing a run, walk, hike or ride, or a race in any of them, and
+//  a race's results.
 //
 
 import SwiftUI
@@ -89,7 +90,8 @@ struct EntryEditor: View {
     private var title: String {
         if resultsFirst { return "RESULTS" }
         if entry.isRace { return isNew ? "NEW RACE" : "RACE" }
-        return isNew ? "NEW RUN" : "RUN"
+        let noun = entry.kind.noun.uppercased()
+        return isNew ? "NEW " + noun : noun
     }
 
     /// Results show once race day has come, or if there are some already.
@@ -102,14 +104,17 @@ struct EntryEditor: View {
     private var runSection: some View {
         PixelPanel {
             VStack(alignment: .leading, spacing: 14) {
-                PixelTextField(label: "TITLE", text: $entry.title, placeholder: "Run")
+                activityPicker
+                PixelTextField(label: "TITLE", text: $entry.title, placeholder: entry.kind.noun)
                 dateField
                 HStack(alignment: .top, spacing: 10) {
                     DistanceField(label: "DISTANCE", meters: $entry.distanceMeters, unit: unit)
                     TimeDigitsField(label: "TIME", seconds: $entry.durationSeconds)
                 }
                 if let pace = entry.pace(unit) {
-                    PixelText("PACE " + JournalFormat.pace(pace, unit), scale: 2, color: Palette.banana)
+                    PixelText((entry.kind.usesSpeed ? "SPEED " : "PACE ")
+                              + ActivityFormat.paceOrSpeed(secondsPerUnit: pace, unit, entry.kind),
+                              scale: 2, color: Palette.banana)
                 }
                 FeelingPicker(feeling: $entry.feeling)
                 weatherButton
@@ -190,6 +195,11 @@ struct EntryEditor: View {
         }
     }
 
+    private var activityPicker: some View {
+        ActivityPicker(activity: Binding(get: { entry.kind }, set: { entry.kind = $0 }),
+                       indoors: Binding(get: { entry.isIndoors }, set: { entry.isIndoors = $0 }))
+    }
+
     private var dateField: some View {
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel("DATE")
@@ -209,23 +219,35 @@ struct EntryEditor: View {
     private var raceSection: some View {
         PixelPanel {
             VStack(alignment: .leading, spacing: 14) {
-                PixelTextField(label: "RACE NAME", text: raceBinding.name, placeholder: "Shamrock Run")
+                activityPicker
+                    .onChange(of: entry.kind) { _, kind in
+                        // Only runs have the 5K, 10K, half and marathon; other races go by distance.
+                        if kind != .run, !isCustom {
+                            let meters = entry.race?.distance.meters ?? 5000
+                            customDistance = meters
+                            entry.race?.distance = .custom(meters: meters)
+                        }
+                    }
+                PixelTextField(label: "RACE NAME", text: raceBinding.name,
+                               placeholder: entry.kind == .bike ? "Century Ride" : "Shamrock Run")
                 dateField
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel("DISTANCE")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))], alignment: .leading, spacing: 8) {
-                        ForEach(RaceDistance.standard, id: \.self) { distance in
-                            distanceChip(distance.name(unit) == "HALF MARATHON" ? "HALF" : distance.name(unit),
-                                         chosen: entry.race?.distance == distance) {
-                                entry.race?.distance = distance
+                    if entry.kind == .run {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))], alignment: .leading, spacing: 8) {
+                            ForEach(RaceDistance.standard, id: \.self) { distance in
+                                distanceChip(distance.name(unit) == "HALF MARATHON" ? "HALF" : distance.name(unit),
+                                             chosen: entry.race?.distance == distance) {
+                                    entry.race?.distance = distance
+                                }
                             }
-                        }
-                        distanceChip("CUSTOM", chosen: isCustom) {
-                            entry.race?.distance = .custom(meters: customDistance ?? 8000)
+                            distanceChip("CUSTOM", chosen: isCustom) {
+                                entry.race?.distance = .custom(meters: customDistance ?? 8000)
+                            }
                         }
                     }
                     if isCustom {
-                        DistanceField(label: "CUSTOM", meters: $customDistance, unit: unit)
+                        DistanceField(label: entry.kind == .run ? "CUSTOM" : "HOW FAR", meters: $customDistance, unit: unit)
                             .onChange(of: customDistance) { _, meters in
                                 if let meters, meters > 0 { entry.race?.distance = .custom(meters: meters) }
                             }
@@ -233,9 +255,11 @@ struct EntryEditor: View {
                 }
                 PixelTextField(label: "WHERE (A CITY, FOR RACE-DAY WEATHER)", text: $placeText, placeholder: "Boston, MA")
                 TimeDigitsField(label: "GOAL TIME", seconds: raceBinding.goalSeconds)
-                if let goal = entry.race?.goalSeconds, let meters = entry.race?.distance.meters, goal > 0 {
-                    PixelText("GOAL PACE " + JournalFormat.pace(goal / (meters / unit.meters), unit), scale: 2,
-                              color: Palette.banana)
+                if let goal = entry.race?.goalSeconds, let meters = entry.race?.distance.meters, goal > 0,
+                   entry.kind != .hike {
+                    PixelText((entry.kind.usesSpeed ? "GOAL SPEED " : "GOAL PACE ")
+                              + ActivityFormat.paceOrSpeed(secondsPerUnit: goal / (meters / unit.meters), unit, entry.kind),
+                              scale: 2, color: Palette.banana)
                 }
                 PixelTextField(label: "WEBSITE", text: Binding(get: { entry.race?.link ?? "" },
                                                                set: { entry.race?.link = $0.isEmpty ? nil : $0 }),
@@ -253,7 +277,7 @@ struct EntryEditor: View {
                         app.feedback()
                         entry.makeRun()
                     } label: {
-                        PixelText("NOT A RACE, JUST A RUN", scale: 1)
+                        PixelText("NOT A RACE, JUST A " + entry.kind.noun.uppercased(), scale: 1)
                     }
                     .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
                 }
@@ -298,9 +322,11 @@ struct EntryEditor: View {
                 }
                 if resultBinding.wrappedValue.outcome == .finished {
                     TimeDigitsField(label: "FINISH TIME", seconds: resultBinding.finishSeconds)
-                    if let finish = resultBinding.wrappedValue.finishSeconds, let meters = entry.race?.distance.meters {
-                        PixelText("PACE " + JournalFormat.pace(finish / (meters / unit.meters), unit), scale: 2,
-                                  color: Palette.banana)
+                    if let finish = resultBinding.wrappedValue.finishSeconds, let meters = entry.race?.distance.meters,
+                       entry.kind != .hike {
+                        PixelText((entry.kind.usesSpeed ? "SPEED " : "PACE ")
+                                  + ActivityFormat.paceOrSpeed(secondsPerUnit: finish / (meters / unit.meters), unit, entry.kind),
+                                  scale: 2, color: Palette.banana)
                     }
                     HStack(alignment: .top, spacing: 8) {
                         NumberField(label: "OVERALL", value: resultBinding.overallPlace)
@@ -325,7 +351,7 @@ struct EntryEditor: View {
     private func save() async {
         var saved = entry
         let wasNew = isNew
-        let recordsBefore = journal.records
+        let recordsBefore = journal.records(entry.kind)
         let hadResult = journal.entry(entry.id)?.race?.result != nil
         if saved.isRace {
             let typed = placeText.trimmingCharacters(in: .whitespaces)
@@ -345,7 +371,7 @@ struct EntryEditor: View {
         journal.save(saved)
         Haptics.success()
         let gotResults = saved.race?.result != nil && !hadResult
-        let setRecord = Journal.newRecords(before: recordsBefore, after: journal.records)
+        let setRecord = Journal.newRecords(before: recordsBefore, after: journal.records(saved.kind))
             .contains { $0.entryID == saved.id }
         Sounds.shared.play(wasNew && saved.isRace ? .raceAdded : .save)
         dismiss()

@@ -9,7 +9,13 @@
 //  river, city, suburb, open fields) and a flag at every mile or kilometer. A
 //  HUD shows distance, time, pace and heart rate. A whole run plays in about 30
 //  seconds; the slider scrubs. With sound on, a chiptune plays (ReplaySongs,
-//  the next one each time) and a ding marks every flag.
+//  the next one each time), louder and fuller on the fast stretches, and a
+//  ding marks every flag.
+//
+//  Walks, hikes and rides (requirements 11.5) swap the runner: a walker, a
+//  hiker with a pack and poles on a steeper trail under mountains, or a
+//  cyclist leaning with the speed (no dog on rides). Treadmill workouts and
+//  stationary rides have no map: a gym fills the window instead.
 //
 
 import SwiftUI
@@ -32,13 +38,16 @@ struct RunReplay: View {
     private static let pauseShowSeconds = 2.4
     /// Ground height under the runner, in scene pixels.
     private static let groundLevel = 14
-    /// How much steeper hills look than they are, so the grade shows.
-    private static let gradeScale = 4.0
+    /// The gym's floor, in pixels.
+    private static let gymFloor = 10
     /// When the current stop's routine started.
     @State private var pauseStart: Date?
     /// Where the runner stopped, worked out once.
     private let pauses: [RunSegment]
     private let span: Double
+    private var activity: Activity { details.kind }
+    /// A treadmill or stationary bike: the gym instead of the map.
+    private var indoors: Bool { details.isIndoors && details.route.isEmpty }
 
     init(details: RunDetails, isRace: Bool = false) {
         self.details = details
@@ -106,6 +115,11 @@ struct RunReplay: View {
                     // The map takes all the room there is.
                     GeometryReader { geometry in
                         ZStack(alignment: .bottomLeading) {
+                            if indoors {
+                                PixelImage(canvas: gym(at: t, frame: frame, pauseClock: pauseClock), scale: Self.mapScale,
+                                           label: "You in the gym, replaying the workout")
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            } else {
                             if let mapImage {
                                 Image(uiImage: mapImage)
                                     .resizable()
@@ -129,6 +143,7 @@ struct RunReplay: View {
                                 gradeLabel(at: RunAnalysis.value(at: t, in: details.distance) ?? 0, elevation: elevation)
                                     .padding(6)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                            }
                             }
                         }
                         .frame(width: geometry.size.width, height: geometry.size.height)
@@ -176,9 +191,16 @@ struct RunReplay: View {
             // The next song each replay, so replays in a row don't repeat.
             let count = UserDefaults.standard.integer(forKey: Self.replayCountKey) + 1
             UserDefaults.standard.set(count, forKey: Self.replayCountKey)
-            let song = ReplaySongs.song(meters: details.totalMeters, isRace: isRace, replayNumber: count)
+            let kind = ReplaySongs.kind(details.kind, isRace: isRace)
+            let song = ReplaySongs.song(kind, replayNumber: count)
             let seconds = Self.playSeconds
-            let samples = await Task.detached(priority: .userInitiated) { ReplaySongs.render(song, seconds: seconds) }.value
+            let details = details
+            let samples = await Task.detached(priority: .userInitiated) {
+                // The music follows the speed: each bar's intensity from that stretch of the workout.
+                let levels = ReplayRules.musicLevels(details, bars: ReplaySongs.bars(song, seconds: seconds),
+                                                     barSeconds: ReplaySongs.barSeconds(song), replaySeconds: seconds)
+                return ReplaySongs.render(ReplaySongs.arranged(song, levels: levels, kind: kind), seconds: seconds)
+            }.value
             Sounds.shared.loadSong(samples)
             songLoaded = true
             if playing { Sounds.shared.playSong(from: progress) }
@@ -230,7 +252,8 @@ struct RunReplay: View {
         // A ding at each mile or km flag passed (not the finish; that gets its own).
         let was = RunAnalysis.value(at: before * span, in: details.distance) ?? 0
         let isNow = RunAnalysis.value(at: progress * span, in: details.distance) ?? 0
-        if Int(isNow / unit.meters) > Int(was / unit.meters) && isNow < details.totalMeters - 1 {
+        let flagMeters = unit.meters * Double(ReplayRules.flagEvery(totalMeters: details.totalMeters, unit: unit))
+        if Int(isNow / flagMeters) > Int(was / flagMeters) && isNow < details.totalMeters - 1 {
             Sounds.shared.play(.mileFlag)
         }
         if progress >= 1 {
@@ -297,39 +320,58 @@ struct RunReplay: View {
         let runnerX = width / 3
         func meters(atColumn x: Int) -> Double { here + Double(x - runnerX) * metersPerPixel }
         // The ground follows the real grade around the runner, steepened so you can
-        // see it (four times as steep): a 5% climb tilts gently, a 15% one really climbs.
+        // see it (four times as steep, six on a hike): a 5% climb tilts gently, a 15%
+        // one really climbs.
         let altitudeHere = RunAnalysis.value(at: here, in: elevation) ?? 0
+        let gradeScale = ReplayRules.gradeScale(activity)
         func groundHeight(atMeters m: Double) -> Int {
             guard let altitude = RunAnalysis.value(at: m, in: elevation) else { return Self.groundLevel }
-            let rise = (altitude - altitudeHere) / metersPerPixel * Self.gradeScale
+            let rise = (altitude - altitudeHere) / metersPerPixel * gradeScale
             return max(3, min(height - 16, Self.groundLevel + Int(rise.rounded())))
         }
         // Scenery behind, scrolling at half speed, by the kind of place each column is.
+        // A hike has mountains far behind (slower still) and its own trail scenery.
         let parallax = Int((here / metersPerPixel) / 2)
+        let hiking = activity == .hike
+        if hiking {
+            for x in 0..<width {
+                TrailArt.drawMountains(into: &canvas, x: x, world: x + parallax / 3,
+                                       ground: Self.groundLevel + 4)
+            }
+        }
         for x in -14..<width {
             let m = meters(atColumn: max(0, x))
-            SceneryArt.draw(terrain(at: m, in: stops), into: &canvas, x: x, world: x + parallax,
-                            ground: groundHeight(atMeters: m) + 1)
+            if hiking {
+                TrailArt.draw(terrain(at: m, in: stops), into: &canvas, x: x, world: x + parallax,
+                              ground: groundHeight(atMeters: m) + 1)
+            } else {
+                SceneryArt.draw(terrain(at: m, in: stops), into: &canvas, x: x, world: x + parallax,
+                                ground: groundHeight(atMeters: m) + 1)
+            }
         }
         // The ground, shaped by the elevation.
         for x in 0..<width {
             let m = meters(atColumn: x)
             let top = groundHeight(atMeters: m)
-            let colors = SceneryArt.groundColors(terrain(at: m, in: stops))
+            let colors = hiking ? TrailArt.groundColors : SceneryArt.groundColors(terrain(at: m, in: stops))
             canvas.fill(x: x, y: 0, width: 1, height: top, colors.fill)
             canvas.fill(x: x, y: top - 1, width: 1, height: 1, colors.top)
         }
-        // Mile or kilometer flags, and the finish.
-        let firstMarker = Int(max(0, meters(atColumn: 0)) / unit.meters) + 1
-        for marker in firstMarker...(firstMarker + 1) {
-            let m = Double(marker) * unit.meters
+        // Mile or kilometer flags (every 5 on a long ride or hike), and the finish.
+        let every = ReplayRules.flagEvery(totalMeters: details.totalMeters, unit: unit)
+        let flagMeters = unit.meters * Double(every)
+        let firstMarker = Int(max(0, meters(atColumn: 0)) / flagMeters) + 1
+        for step in firstMarker...(firstMarker + 1) {
+            let marker = step * every
+            let m = Double(step) * flagMeters
             guard m <= details.totalMeters else { continue }
             let x = runnerX + Int(((m - here) / metersPerPixel).rounded())
             guard x >= 0, x < width else { continue }
             let base = groundHeight(atMeters: m)
             canvas.fill(x: x, y: base, width: 1, height: 13, Palette.white)
-            canvas.fill(x: x + 1, y: base + 7, width: 7, height: 6, Palette.red)
-            PixelFont.draw("\(marker)", into: &canvas, x: x + 2, y: base + 5, color: Palette.white)
+            let label = "\(marker)"
+            canvas.fill(x: x + 1, y: base + 7, width: 4 * label.count + 3, height: 6, Palette.red)
+            PixelFont.draw(label, into: &canvas, x: x + 2, y: base + 5, color: Palette.white)
         }
         let finishX = runnerX + Int(((details.totalMeters - here) / metersPerPixel).rounded())
         if finishX >= 0 && finishX < width - 1 {
@@ -341,16 +383,95 @@ struct RunReplay: View {
         }
         // The runner, side on, chasing the dog to the right. Stopped (a light, the
         // dog...), they jog in place and do a spin; scrubbed into a pause, they jog.
+        // Walkers and hikers stand and look around; a cyclist puts a foot down.
         let done = t >= span
         let outfit = Outfit(head: app.settings.defaultHat == .visor ? .visor : .cap)
         let waiting = pauseClock != nil || pauses.contains { t > $0.start + 0.5 && t < $0.end - 0.5 }
-        let runner = waitingRunner(clock: pauseClock, frame: frame, outfit: outfit)
-            ?? RunnerSideArt.canvas(look: app.look, outfit: outfit, frame: done ? 2 : frame)
-        canvas.draw(runner, x: runnerX - runner.width / 2, y: groundHeight(atMeters: here) - 2)
-        if let buddy = app.look.buddy {
+        let runner = figure(at: t, frame: frame, pauseClock: pauseClock, waiting: waiting, done: done, outfit: outfit)
+        // The cyclist's canvas has the bike under the rider, so it sits a row lower.
+        let lift = activity == .bike ? 1 : 2
+        canvas.draw(runner, x: runnerX - runner.width / 2, y: groundHeight(atMeters: here) - lift)
+        if let buddy = app.look.buddy, activity != .bike {
             let dog = DogArt.canvas(buddy, bandana: app.look.bandana, frame: done || waiting ? 0 : frame / 2)
             let dogX = runnerX + runner.width / 2 - 2
             canvas.draw(dog, x: dogX, y: groundHeight(atMeters: meters(atColumn: dogX + 8)) - 1)
+        }
+        return canvas
+    }
+
+    /// The figure for this moment: runner, walker, hiker or cyclist.
+    private func figure(at t: Double, frame: Int, pauseClock: Double?, waiting: Bool, done: Bool,
+                        outfit: Outfit) -> PixelCanvas {
+        let look = app.look
+        switch activity {
+        case .run:
+            return waitingRunner(clock: pauseClock, frame: frame, outfit: outfit)
+                ?? RunnerSideArt.canvas(look: look, outfit: outfit, frame: done ? 2 : frame)
+        case .walk, .hike:
+            let gait: SideGait = activity == .hike ? .hike : .walk
+            if done || waiting { return lookingAround(clock: pauseClock, frame: frame, outfit: outfit) }
+            // A walk's stride is slower than a run's.
+            return RunnerSideArt.canvas(look: look, outfit: outfit, frame: frame * 2 / 3, gait: gait)
+        case .bike:
+            let speed = ReplayRules.recentSpeed(at: t, in: details.distance)
+            let cadence = details.cadence.isEmpty ? nil : RunAnalysis.value(at: t, in: details.cadence)
+            let crank = waiting || done ? 0 : ReplayRules.crankPosition(frame: frame, cadence: cadence, metersPerSecond: speed)
+            return CyclistArt.canvas(look: look, outfit: outfit, posture: RidePosture.at(metersPerSecond: speed),
+                                     crank: crank, footDown: waiting || done,
+                                     bike: indoors ? .stationary : .road)
+        }
+    }
+
+    /// A walker or hiker at a stop: standing, looking back, looking at you, and
+    /// ahead again.
+    private func lookingAround(clock: Double?, frame: Int, outfit: Outfit) -> PixelCanvas {
+        let gait: SideGait = activity == .hike ? .standHike : .stand
+        let side = RunnerSideArt.canvas(look: app.look, outfit: outfit, frame: 0, gait: gait)
+        let beat = Int((clock ?? 0) / 0.5)
+        switch beat {
+        case 1: return side.mirrored()
+        case 2: return RunnerArt.canvas(look: app.look, outfit: outfit, pose: .stand, frame: frame / 2)
+        default: return side
+        }
+    }
+
+    // MARK: The gym
+
+    /// Indoors: you on a treadmill (your dog on its own next to you) or on a
+    /// stationary bike, the belt or the pedals going while you move.
+    private func gym(at t: Double, frame: Int, pauseClock: Double?) -> PixelCanvas {
+        let width = mapSize.width, height = mapSize.height
+        var canvas = GymArt.room(width: width, height: height, floorHeight: Self.gymFloor)
+        let done = t >= span
+        let waiting = pauseClock != nil || pauses.contains { t > $0.start + 0.5 && t < $0.end - 0.5 }
+        let speed = ReplayRules.recentSpeed(at: t, in: details.distance)
+        let moving = !done && !waiting && (speed > 0.2 || details.distance.count < 2)
+        let outfit = Outfit(head: app.settings.defaultHat == .visor ? .visor : .cap)
+        if activity == .bike {
+            let bike = figure(at: t, frame: frame, pauseClock: pauseClock, waiting: waiting || !moving, done: done,
+                              outfit: outfit)
+            canvas.draw(bike, x: width / 2 - bike.width / 2, y: Self.gymFloor - 1)
+            return canvas
+        }
+        let length = 34
+        let treadmillX = width / 2 - length + 6
+        canvas.draw(GymArt.treadmill(length: length, frame: frame, moving: moving), x: treadmillX, y: Self.gymFloor)
+        let belt = Self.gymFloor + 4
+        let person: PixelCanvas
+        if moving {
+            person = RunnerSideArt.canvas(look: app.look, outfit: outfit, frame: activity == .walk ? frame * 2 / 3 : frame,
+                                          gait: activity == .walk ? .walk : .run)
+        } else {
+            person = RunnerSideArt.canvas(look: app.look, outfit: outfit, frame: 0, gait: .stand)
+        }
+        canvas.draw(person, x: treadmillX + 10, y: belt - 2)
+        if let buddy = app.look.buddy {
+            let dogLength = 24
+            let dogX = treadmillX + length + 6
+            canvas.draw(GymArt.treadmill(length: dogLength, frame: frame, moving: moving, small: true), x: dogX,
+                        y: Self.gymFloor)
+            let dog = DogArt.canvas(buddy, bandana: app.look.bandana, frame: moving ? frame / 2 : 0)
+            canvas.draw(dog, x: dogX + 4, y: belt - 1)
         }
         return canvas
     }
@@ -405,14 +526,42 @@ struct RunReplay: View {
         return HStack(spacing: 14) {
             hudItem("DIST", JournalFormat.distance(meters, unit))
             hudItem("TIME", PaceMath.time(t))
-            hudItem("PACE", pace.map { PaceMath.time($0) } ?? "-")
+            switch activity {
+            case .bike:
+                hudItem(unit == .miles ? "MPH" : "KM/H", pace.map { String(format: "%.1f", 3600 / $0) } ?? "-")
+            case .hike:
+                // On a trail the climb matters more than the pace.
+                hudItem("CLIMB", climbed(by: t))
+            default:
+                hudItem("PACE", pace.map { PaceMath.time($0) } ?? "-")
+            }
             if let heart { hudItem("HEART", "\(Int(heart.rounded()))") }
-            hudItem("PLACE", terrain.name)
+            if indoors {
+                hudItem("PLACE", "GYM")
+            } else {
+                hudItem("PLACE", activity == .hike ? hikePlace(terrain) : terrain.name)
+            }
         }
         .padding(8)
         .frame(maxWidth: .infinity)
         .background(Palette.panel.color)
         .overlay(Rectangle().stroke(Palette.panelLight.color, lineWidth: 3))
+    }
+
+    /// Feet or meters climbed so far.
+    private func climbed(by t: Double) -> String {
+        let gain = RunAnalysis.elevationGain(details.route.filter { $0.t <= t }) ?? 0
+        let value = unit == .miles ? gain * 3.28084 : gain
+        return "\(Int(value.rounded()))" + (unit == .miles ? " FT" : " M")
+    }
+
+    /// A hike's places: woods, meadow or lake.
+    private func hikePlace(_ terrain: Terrain) -> String {
+        switch terrain {
+        case .water: "LAKE"
+        case .open: "MEADOW"
+        default: "WOODS"
+        }
     }
 
     private func hudItem(_ label: String, _ value: String) -> some View {

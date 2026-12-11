@@ -44,7 +44,9 @@ struct WearScreen: View {
                             WeatherLine(weather: weather, settings: app.settings, attribution: wear.attribution,
                                         fetchedAt: wear.fetchedAt, failed: wear.refreshFailed,
                                         when: Format.when(wear.date))
-                            runTypeRow
+                            activityRow
+                            if wear.activity == .run { runTypeRow }
+                            if wear.activity == .hike { hikeRow }
                             OutfitList(advice: advice, feelsLike: weather.feelsLike)
                         }
                     }
@@ -113,6 +115,20 @@ struct WearScreen: View {
         case .here: wear.locationService.current?.name ?? wear.placeName ?? "HERE"
         case .place(let place): place.name
         }
+    }
+
+    /// RUN, WALK, HIKE, BIKE.
+    private var activityRow: some View {
+        @Bindable var wear = wear
+        return PixelChoiceRow(title: "TODAY I'LL", choices: Activity.allCases, selection: $wear.activity,
+                              fillsWidth: true) { $0.name }
+    }
+
+    /// How hard a hike is: an easy one dresses like a walk.
+    private var hikeRow: some View {
+        @Bindable var wear = wear
+        return PixelChoiceRow(title: "HOW HARD A HIKE?", choices: HikeEffort.allCases, selection: $wear.hikeEffort,
+                              fillsWidth: true) { $0.name }
     }
 
     private var runTypeRow: some View {
@@ -363,7 +379,7 @@ struct OutfitList: View {
             }
             .frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 2) {
-                PixelText(line.name, scale: 2, color: empty ? Palette.grey : Palette.white)
+                PixelText(name(line), scale: 2, color: empty ? Palette.grey : Palette.white)
                 if let reason, !empty {
                     PixelText(reason, scale: 1, color: Palette.lightGrey)
                 }
@@ -375,10 +391,15 @@ struct OutfitList: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([line.name.capitalized, reason?.capitalized].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityLabel([name(line).capitalized, reason?.capitalized].compactMap { $0 }.joined(separator: ". "))
         .accessibilityAdjustableAction { direction in
             _ = wear.swap(line, step: direction == .increment ? 1 : -1)
         }
+    }
+
+    /// The item's name for today's activity, with the rider's cycling gear.
+    private func name(_ line: OutfitLineItem) -> String {
+        line.name(for: wear.activity, gear: app.settings.cyclingGear)
     }
 
     private func swapButton(_ line: OutfitLineItem, step: Int, label: String) -> some View {
