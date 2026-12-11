@@ -17,7 +17,9 @@ Store and Google Play for "Time to Banana" and "TTB" (requirements section 9).
 
 - **Data collection:** Data Not Collected, like Skate. Location is used on the
   device and sent to Apple WeatherKit and Apple's geocoder only to get a
-  forecast or a place name; it is not collected by the developer. **Check
+  forecast or a place name; it is not collected by the developer. The app asks
+  for precise location (to show neighborhood and ZIP) but works with
+  approximate. **Check
   Apple's current guidance on declaring WeatherKit location use before
   submitting** (requirements section 7).
 - **Health:** the app reads running workouts from Apple Health (read only) to

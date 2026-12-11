@@ -71,8 +71,13 @@ avatar is dressed in the suggested outfit. Under it:
 ### 3.2 Location and time
 
 - **Default:** the phone's current location, asked for with "While Using the
-  App" permission, only when the Wear tab first opens. Approximate location is
-  enough, so the app works either way the user answers the precision prompt.
+  App" permission, only when the Wear tab first opens. It uses the precise
+  spot (about 100 m) so the forecast and label match the part of town the
+  runner is in, shown as neighborhood and ZIP ("SELLWOOD 97202"). If only
+  approximate location is allowed, it asks once a session for the precise
+  spot; said no, it uses the town ("PORTLAND, OR"). The location is found again
+  when it's over five minutes old, on pull to refresh, and whenever the runner
+  picks CURRENT LOCATION.
 - **If location is denied or unavailable:** the screen asks the user to search
   for a city. Nothing breaks.
 - **Change location:** search by city or postal code. The last 5 places searched
