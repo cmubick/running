@@ -5,6 +5,8 @@
 
 import Foundation
 import Testing
+import MapKit
+import CoreLocation
 @testable import TimeToBanana
 
 @MainActor
