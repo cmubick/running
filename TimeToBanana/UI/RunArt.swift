@@ -16,32 +16,45 @@ enum RunArt {
 
     /// Where the route sits in a picture `width` x `height`: lat/lon to pixel.
     struct Projection {
+        /// The whole canvas's edges, so a map of `region` lines up with every pixel.
         let minLat, maxLat, minLon, maxLon: Double
         let width, height: Int
-        let padding: Int
+
+        /// Room kept clear on each side, in pixels: the route fits inside the rest.
+        struct Insets: Equatable {
+            var left = 0, right = 0, top = 0, bottom = 0
+            static func all(_ n: Int) -> Insets { Insets(left: n, right: n, top: n, bottom: n) }
+        }
 
         init?(_ route: [RoutePoint], width: Int, height: Int, padding: Int = 4) {
-            guard let first = route.first else { return nil }
+            self.init(route, width: width, height: height, insets: .all(padding))
+        }
+
+        init?(_ route: [RoutePoint], width: Int, height: Int, insets: Insets) {
+            guard let first = route.first, width > 1, height > 1 else { return nil }
             var minLat = first.latitude, maxLat = first.latitude, minLon = first.longitude, maxLon = first.longitude
             for point in route {
                 minLat = min(minLat, point.latitude); maxLat = max(maxLat, point.latitude)
                 minLon = min(minLon, point.longitude); maxLon = max(maxLon, point.longitude)
             }
-            // Keep the shape true: stretch the shorter side so both fit the box.
+            // The box the route fits in; never squeezed to nothing on a small screen.
+            let boxWidth = Double(max(8, width - insets.left - insets.right - 1))
+            let boxHeight = Double(max(8, height - insets.top - insets.bottom - 1))
+            let left = Double(min(insets.left, width - 1)), bottom = Double(min(insets.bottom, height - 1))
+            // Keep the shape true: one scale for both directions, the larger the route needs.
             let midLat = (minLat + maxLat) / 2
             let lonScale = cos(midLat * .pi / 180)
-            var spanLat = max(maxLat - minLat, 0.0005)
-            var spanLon = max((maxLon - minLon) * lonScale, 0.0005)
-            let boxAspect = Double(width - 2 * padding) / Double(height - 2 * padding)
-            if spanLon / spanLat > boxAspect { spanLat = spanLon / boxAspect } else { spanLon = spanLat * boxAspect }
+            let spanLat = max(maxLat - minLat, 0.0005)
+            let spanLon = max((maxLon - minLon) * lonScale, 0.0005)
+            let degreesPerPixel = max(spanLat / boxHeight, spanLon / boxWidth)
+            // The route's middle at the box's middle, then out to the canvas edges.
             let midLon = (minLon + maxLon) / 2
-            self.minLat = midLat - spanLat / 2
-            self.maxLat = midLat + spanLat / 2
-            self.minLon = midLon - spanLon / lonScale / 2
-            self.maxLon = midLon + spanLon / lonScale / 2
+            self.minLat = midLat - (bottom + boxHeight / 2) * degreesPerPixel
+            self.maxLat = self.minLat + Double(height - 1) * degreesPerPixel
+            self.minLon = midLon - (left + boxWidth / 2) * degreesPerPixel / lonScale
+            self.maxLon = self.minLon + Double(width - 1) * degreesPerPixel / lonScale
             self.width = width
             self.height = height
-            self.padding = padding
         }
 
         /// Pixel, y counting up from the bottom like PixelCanvas.
@@ -51,14 +64,18 @@ enum RunArt {
         }
 
         func precisePixel(_ latitude: Double, _ longitude: Double) -> (Double, Double) {
-            let x = Double(padding) + (longitude - minLon) / (maxLon - minLon) * Double(width - 2 * padding - 1)
-            let y = Double(padding) + (latitude - minLat) / (maxLat - minLat) * Double(height - 2 * padding - 1)
+            let x = (longitude - minLon) / (maxLon - minLon) * Double(width - 1)
+            let y = (latitude - minLat) / (maxLat - minLat) * Double(height - 1)
             return (x, y)
         }
 
+        /// The whole canvas: pixel centers run edge to edge, plus half a pixel each side.
         var region: MKCoordinateRegion {
-            MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-                               span: MKCoordinateSpan(latitudeDelta: maxLat - minLat, longitudeDelta: maxLon - minLon))
+            let latPerPixel = (maxLat - minLat) / Double(height - 1)
+            let lonPerPixel = (maxLon - minLon) / Double(width - 1)
+            return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
+                                      span: MKCoordinateSpan(latitudeDelta: latPerPixel * Double(height),
+                                                             longitudeDelta: lonPerPixel * Double(width)))
         }
     }
 
