@@ -78,6 +78,6 @@ struct ReplayTimelineTests {
                                              timeline: timeline)
         #expect(levels.count == 40)
         // Holding at the pause (15 s to 17.4 s of playback) is calm.
-        #expect(levels[16] < 3)
+        #expect(levels[16] < levels[10])
     }
 }
