@@ -65,6 +65,14 @@ nonisolated enum ReplayRules {
         return max(0, now - before) / window
     }
 
+    /// The stops the replay acts out. A ride shows only the timer's own pauses
+    /// (the foot down is for a real pause, not a light or a slow corner); other
+    /// workouts also find stops from the distance when the watch marked none.
+    static func stops(_ details: RunDetails) -> [RunSegment] {
+        guard details.kind == .bike else { return RunAnalysis.pauses(details) }
+        return details.segments.filter { $0.kind == "pause" && $0.end > $0.start }.sorted { $0.start < $1.start }
+    }
+
     // MARK: Music that follows the speed (requirements 11.6)
 
     /// Under this (meters a second) counts as stopped: the music goes calm.
@@ -76,7 +84,10 @@ nonisolated enum ReplayRules {
     /// workout's usual speed (so the same pace is full-on for one runner and
     /// easy for another), or for hikes the climb. Stops are calm. The level moves
     /// one step a bar at most, so it builds and settles instead of jumping.
-    static func musicLevels(_ details: RunDetails, bars: Int, barSeconds: Double, replaySeconds: Double) -> [Int] {
+    /// `timeline`, when given, says which part of the workout each moment of
+    /// the replay shows (holds at stops included); else it's spread evenly.
+    static func musicLevels(_ details: RunDetails, bars: Int, barSeconds: Double, replaySeconds: Double,
+                            timeline: ReplayTimeline? = nil) -> [Int] {
         guard bars > 0 else { return [] }
         let span = max(1, RunAnalysis.span(details))
         guard details.distance.count >= 2 else { return Array(repeating: Tuning.musicWithoutDistance, count: bars) }
@@ -85,8 +96,11 @@ nonisolated enum ReplayRules {
         var speeds: [Double] = []
         var grades: [Double?] = []
         for bar in 0..<bars {
-            let t0 = min(span, Double(bar) * barSeconds / replaySeconds * span)
-            let t1 = min(span, Double(bar + 1) * barSeconds / replaySeconds * span)
+            func workoutTime(_ clock: Double) -> Double {
+                timeline?.moment(at: clock).workoutTime ?? min(span, clock / replaySeconds * span)
+            }
+            let t0 = workoutTime(Double(bar) * barSeconds)
+            let t1 = workoutTime(Double(bar + 1) * barSeconds)
             let d0 = RunAnalysis.value(at: t0, in: details.distance) ?? 0
             let d1 = RunAnalysis.value(at: t1, in: details.distance) ?? d0
             speeds.append(t1 > t0 ? max(0, d1 - d0) / (t1 - t0) : 0)
@@ -117,5 +131,89 @@ nonisolated enum ReplayRules {
             levels.append(target)
         }
         return levels
+    }
+}
+
+// MARK: The replay's clock
+
+/// The replay's own clock, in seconds of playback: the workout moves along at
+/// `secondsPerWorkout` of the whole span, and at each stop it holds for
+/// `holdSeconds` (the little routine) then skips the rest of the stop. Knowing
+/// the whole length up front lets the music be made to fit it exactly.
+nonisolated struct ReplayTimeline: Sendable {
+    /// Where the workout is at a moment of playback: its time in seconds, and if
+    /// it's holding at a stop, how far into the hold.
+    nonisolated struct Moment: Equatable, Sendable {
+        var workoutTime: Double
+        var holdClock: Double?
+    }
+
+    private nonisolated enum Piece: Sendable {
+        /// Playback from `clock` covers the workout from `from` to `to`.
+        case move(clock: Double, from: Double, to: Double)
+        /// Playback from `clock` holds at `at` for the hold.
+        case hold(clock: Double, at: Double)
+    }
+
+    let span: Double
+    let holdSeconds: Double
+    /// Seconds of playback per second of workout.
+    let rate: Double
+    private let pieces: [Piece]
+    /// The whole replay, in seconds of playback.
+    let totalSeconds: Double
+
+    init(span: Double, stops: [RunSegment], playSeconds: Double, holdSeconds: Double) {
+        let span = max(1, span)
+        self.span = span
+        self.holdSeconds = holdSeconds
+        rate = playSeconds / span
+        var pieces: [Piece] = []
+        var clock = 0.0, at = 0.0
+        for stop in stops.sorted(by: { $0.start < $1.start }) where stop.start >= at && stop.start < span {
+            pieces.append(.move(clock: clock, from: at, to: stop.start))
+            clock += (stop.start - at) * rate
+            pieces.append(.hold(clock: clock, at: stop.start))
+            clock += holdSeconds
+            at = min(span, stop.end)
+        }
+        pieces.append(.move(clock: clock, from: at, to: span))
+        clock += (span - at) * rate
+        self.pieces = pieces
+        totalSeconds = clock
+    }
+
+    /// Where the workout is `clock` seconds into the replay.
+    func moment(at clock: Double) -> Moment {
+        let clock = max(0, clock)
+        for piece in pieces.reversed() {
+            switch piece {
+            case let .move(start, from, to) where clock >= start:
+                return Moment(workoutTime: min(to, from + (clock - start) / rate))
+            case let .hold(start, at) where clock >= start:
+                return clock - start < holdSeconds ? Moment(workoutTime: at, holdClock: clock - start)
+                    : Moment(workoutTime: at)
+            default:
+                continue
+            }
+        }
+        return Moment(workoutTime: 0)
+    }
+
+    /// The playback second for a workout time, for the slider. Inside a stop
+    /// that's the start of its hold.
+    func clock(atWorkoutTime t: Double) -> Double {
+        var best = 0.0
+        for piece in pieces {
+            switch piece {
+            case let .move(start, from, to) where t >= from:
+                best = start + (min(t, to) - from) * rate
+            case let .hold(start, at) where t >= at:
+                best = start
+            default:
+                break
+            }
+        }
+        return min(totalSeconds, best)
     }
 }

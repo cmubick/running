@@ -40,10 +40,14 @@ struct RunReplay: View {
     private static let groundLevel = 14
     /// The gym's floor, in pixels.
     private static let gymFloor = 10
-    /// When the current stop's routine started.
-    @State private var pauseStart: Date?
-    /// Where the runner stopped, worked out once.
+    /// Seconds into the playback. The workout's place follows from it.
+    @State private var clock = 0.0
+    /// How far into the current stop's routine, while holding at one.
+    @State private var holdClock: Double?
+    /// Where the runner stopped, worked out once (a ride: only the timer's pauses).
     private let pauses: [RunSegment]
+    /// Playback time to workout time, holds at stops included, so the music fits.
+    private let timeline: ReplayTimeline
     private let span: Double
     private var activity: Activity { details.kind }
     /// A treadmill or stationary bike: the gym instead of the map.
@@ -52,13 +56,16 @@ struct RunReplay: View {
     init(details: RunDetails, isRace: Bool = false) {
         self.details = details
         self.isRace = isRace
-        pauses = RunAnalysis.pauses(details)
+        pauses = ReplayRules.stops(details)
         span = max(1, RunAnalysis.span(details))
+        timeline = ReplayTimeline(span: span, stops: pauses, playSeconds: Self.playSeconds,
+                                  holdSeconds: Self.pauseShowSeconds)
         #if DEBUG
         // `-replayAt 0.5` opens the replay paused halfway, for checking the art.
         let at = UserDefaults.standard.double(forKey: "replayAt")
         if at > 0 {
             _progress = State(initialValue: at)
+            _clock = State(initialValue: timeline.clock(atWorkoutTime: at * span))
             _playing = State(initialValue: false)
         }
         #endif
@@ -82,6 +89,9 @@ struct RunReplay: View {
     }
     /// Meters of the run across the side-scroller.
     private static let window = 220.0
+    /// A ride covers so much ground that it gets a wider view, so the scenery
+    /// doesn't rush by.
+    private var windowMeters: Double { activity == .bike ? Tuning.rideWindowMeters : Self.window }
 
     private var unit: DistanceUnit { app.settings.distanceUnit }
 
@@ -119,7 +129,7 @@ struct RunReplay: View {
             }
             TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !playing)) { timeline in
                 let t = progress * span
-                let pauseClock = pauseStart.map { timeline.date.timeIntervalSince($0) }
+                let pauseClock = holdClock
                 let frame = Int(timeline.date.timeIntervalSinceReferenceDate * 10)
                 VStack(spacing: 10) {
                     // The map takes all the room there is.
@@ -172,7 +182,10 @@ struct RunReplay: View {
             HStack(spacing: 10) {
                 Button {
                     app.feedback()
-                    if progress >= 1 { progress = 0 }
+                    if progress >= 1 {
+                        progress = 0
+                        clock = 0
+                    }
                     playing.toggle()
                     lastTick = nil
                 } label: {
@@ -183,7 +196,7 @@ struct RunReplay: View {
                 Button {
                     app.settings.soundOn.toggle()
                     app.feedback()
-                    if app.settings.soundOn && playing { Sounds.shared.playSong(from: progress) } else { Sounds.shared.stopSong() }
+                    if app.settings.soundOn && playing { Sounds.shared.playSong(from: songPosition) } else { Sounds.shared.stopSong() }
                 } label: {
                     PixelText(app.settings.soundOn ? "SOUND ON" : "SOUND OFF", scale: 1)
                 }
@@ -192,7 +205,9 @@ struct RunReplay: View {
                 Slider(value: $progress, in: 0...1) { editing in
                     if editing {
                         playing = false
-                        pauseStart = nil
+                        holdClock = nil
+                    } else {
+                        clock = timeline.clock(atWorkoutTime: progress * span)
                     }
                 }
                 .tint(Palette.banana.color)
@@ -207,21 +222,23 @@ struct RunReplay: View {
             UserDefaults.standard.set(count, forKey: Self.replayCountKey)
             let kind = ReplaySongs.kind(details.kind, isRace: isRace)
             let song = ReplaySongs.song(kind, replayNumber: count)
-            let seconds = Self.playSeconds
-            let details = details
+            // As long as the whole replay, stops and all.
+            let seconds = timeline.totalSeconds
+            let details = details, timeline = timeline
             let samples = await Task.detached(priority: .userInitiated) {
                 // The music follows the speed: each bar's intensity from that stretch of the workout.
                 let levels = ReplayRules.musicLevels(details, bars: ReplaySongs.bars(song, seconds: seconds),
-                                                     barSeconds: ReplaySongs.barSeconds(song), replaySeconds: seconds)
+                                                     barSeconds: ReplaySongs.barSeconds(song), replaySeconds: seconds,
+                                                     timeline: timeline)
                 return ReplaySongs.render(ReplaySongs.arranged(song, levels: levels, kind: kind), seconds: seconds)
             }.value
             Sounds.shared.loadSong(samples)
             songLoaded = true
-            if playing { Sounds.shared.playSong(from: progress) }
+            if playing { Sounds.shared.playSong(from: songPosition) }
         }
         .onChange(of: playing) { _, isPlaying in
             guard songLoaded else { return }
-            if isPlaying { Sounds.shared.playSong(from: progress) } else { Sounds.shared.stopSong() }
+            if isPlaying { Sounds.shared.playSong(from: songPosition) } else { Sounds.shared.stopSong() }
         }
         .onDisappear { Sounds.shared.unloadSong() }
         .task(id: mapSize) {
@@ -244,25 +261,20 @@ struct RunReplay: View {
         }
     }
 
+    /// Where the song is, as a share of it: the same place as the picture.
+    private var songPosition: Double { clock / max(1, timeline.totalSeconds) }
+
     private func advance(to now: Date) {
         guard playing else { return }
         defer { lastTick = now }
-        // At a pause: one little routine, then on past the rest of the wait.
-        if let started = pauseStart {
-            guard now.timeIntervalSince(started) >= Self.pauseShowSeconds else { return }
-            if let pause = pauses.first(where: { abs($0.start - progress * span) < 0.5 }) {
-                progress = min(1, pause.end / span)
-            }
-            pauseStart = nil
-            return
-        }
         guard let lastTick else { return }
+        // The playback clock runs; at a stop the timeline holds for one little
+        // routine, then skips the rest of the wait.
         let before = progress
-        progress = min(1, progress + now.timeIntervalSince(lastTick) / Self.playSeconds)
-        if let pause = pauses.first(where: { $0.start > before * span && $0.start <= progress * span }) {
-            progress = pause.start / span
-            pauseStart = now
-        }
+        clock = min(timeline.totalSeconds, clock + now.timeIntervalSince(lastTick))
+        let moment = timeline.moment(at: clock)
+        progress = min(1, moment.workoutTime / span)
+        holdClock = moment.holdClock
         // A ding at each mile or km flag passed (not the finish; that gets its own).
         let was = RunAnalysis.value(at: before * span, in: details.distance) ?? 0
         let isNow = RunAnalysis.value(at: progress * span, in: details.distance) ?? 0
@@ -270,7 +282,8 @@ struct RunReplay: View {
         if Int(isNow / flagMeters) > Int(was / flagMeters) && isNow < details.totalMeters - 1 {
             Sounds.shared.play(.mileFlag)
         }
-        if progress >= 1 {
+        if clock >= timeline.totalSeconds {
+            progress = 1
             playing = false
             Sounds.shared.play(.goalBeaten)
         }
@@ -329,8 +342,9 @@ struct RunReplay: View {
                        frame: Int, pauseClock: Double?) -> PixelCanvas {
         let width = sceneWidth, height = Self.sceneHeight
         let here = RunAnalysis.value(at: t, in: details.distance) ?? 0
-        let metersPerPixel = Self.window / Double(width)
-        var canvas = SkyArt.canvas(SkyLook(cover: .partly), width: width, height: height, frame: Int(here / 4))
+        let metersPerPixel = windowMeters / Double(width)
+        var canvas = SkyArt.canvas(SkyLook(cover: .partly), width: width, height: height,
+                                   frame: Int(here / 4 * Self.window / windowMeters))
         let runnerX = width / 3
         func meters(atColumn x: Int) -> Double { here + Double(x - runnerX) * metersPerPixel }
         // The ground follows the real grade around the runner, steepened so you can
@@ -397,7 +411,8 @@ struct RunReplay: View {
         }
         // The runner, side on, chasing the dog to the right. Stopped (a light, the
         // dog...), they jog in place and do a spin; scrubbed into a pause, they jog.
-        // Walkers and hikers stand and look around; a cyclist puts a foot down.
+        // Walkers and hikers stand and look around; a cyclist puts a foot down
+        // (only at the timer's pauses: at a light they just stop pedaling).
         let done = t >= span
         let outfit = Outfit(head: app.settings.defaultHat == .visor ? .visor : .cap)
         let waiting = pauseClock != nil || pauses.contains { t > $0.start + 0.5 && t < $0.end - 0.5 }
