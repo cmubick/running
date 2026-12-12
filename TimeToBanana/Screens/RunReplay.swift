@@ -96,7 +96,17 @@ struct RunReplay: View {
     private var unit: DistanceUnit { app.settings.distanceUnit }
 
     private var projection: RunArt.Projection? {
-        RunArt.Projection(details.route, width: mapSize.width, height: mapSize.height, padding: 6)
+        RunArt.Projection(details.route, width: mapSize.width, height: mapSize.height, insets: mapInsets)
+    }
+
+    /// The route keeps clear of what sits on the map: the side-scroller along the
+    /// bottom left, and the climb and grade in the bottom right. Both live in the
+    /// bottom band, so the route fits above it.
+    private var mapInsets: RunArt.Projection.Insets {
+        let edge = 6
+        let scenePoints = Self.sceneHeight * Self.sceneScale + 2 * 6
+        let band = (scenePoints + Self.mapScale - 1) / Self.mapScale + 2
+        return .init(left: edge, right: edge, top: edge, bottom: min(band, mapSize.height / 3))
     }
 
     /// The side-scroller is half the map's width, in its own pixels.
@@ -148,9 +158,13 @@ struct RunReplay: View {
                                        scale: Self.sceneScale, label: "Your runner and buddy, replaying the run")
                                 .overlay(Rectangle().stroke(Palette.black.color, lineWidth: 3))
                                 .padding(6)
-                            // How steep it is right here, in the map's bottom right corner.
+                            // How much climbed so far, and how steep it is right here,
+                            // in the map's bottom right corner.
                             if !elevation.isEmpty {
-                                gradeLabel(at: RunAnalysis.value(at: t, in: details.distance) ?? 0, elevation: elevation)
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    gainLabel(by: t)
+                                    gradeLabel(at: RunAnalysis.value(at: t, in: details.distance) ?? 0, elevation: elevation)
+                                }
                                     .padding(6)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                             }
@@ -518,6 +532,19 @@ struct RunReplay: View {
         }
     }
 
+    /// "+120 FT": the climbing so far, counted like the run page's gain.
+    @ViewBuilder
+    private func gainLabel(by t: Double) -> some View {
+        if let text = climbed(by: t) {
+            PixelText("+" + text, scale: 2, color: Palette.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(Palette.black.color)
+                .accessibilityLabel("Climbed " + text.replacingOccurrences(of: " FT", with: " feet")
+                    .replacingOccurrences(of: " M", with: " meters") + " so far")
+        }
+    }
+
     /// "FLAT", "4% UP", "9% DOWN": white when gentle, yellow from 3%, red from 8%.
     private func gradeLabel(at meters: Double, elevation: [TimedValue]) -> some View {
         let percent = Int((RunAnalysis.grade(at: meters, in: elevation) * 100).rounded())
@@ -546,7 +573,7 @@ struct RunReplay: View {
                 hudItem(unit == .miles ? "MPH" : "KM/H", pace.map { String(format: "%.1f", 3600 / $0) } ?? "-")
             case .hike:
                 // On a trail the climb matters more than the pace.
-                hudItem("CLIMB", climbed(by: t))
+                hudItem("CLIMB", climbed(by: t) ?? "-")
             default:
                 hudItem("PACE", pace.map { PaceMath.time($0) } ?? "-")
             }
@@ -563,9 +590,11 @@ struct RunReplay: View {
         .overlay(Rectangle().stroke(Palette.panelLight.color, lineWidth: 3))
     }
 
-    /// Feet or meters climbed so far.
-    private func climbed(by t: Double) -> String {
-        let gain = RunAnalysis.elevationGain(details.route.filter { $0.t <= t }) ?? 0
+    /// Feet or meters climbed so far; nil when the route has no altitudes.
+    private func climbed(by t: Double) -> String? {
+        let reached = details.route.firstIndex { $0.t > t } ?? details.route.count
+        guard details.route.contains(where: { $0.altitude != nil }) else { return nil }
+        let gain = RunAnalysis.elevationGain(Array(details.route[..<reached])) ?? 0
         let value = unit == .miles ? gain * 3.28084 : gain
         return "\(Int(value.rounded()))" + (unit == .miles ? " FT" : " M")
     }
