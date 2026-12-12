@@ -117,6 +117,9 @@ nonisolated enum Tuning {
     /// The cyclist bends over from this speed, and tucks from the next.
     static let ridingBentMph = 12.0
     static let ridingTuckedMph = 20.0
+    /// Meters across the ride replay's side-scroller (a run's is 220): wider,
+    /// since a ride covers several times the ground in the same 30 seconds.
+    static let rideWindowMeters = 330.0
 
     // MARK: Replay music (requirements 11.6)
 
