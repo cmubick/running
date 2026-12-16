@@ -19,7 +19,7 @@
 
 import Foundation
 
-enum RunnerPose: CaseIterable {
+nonisolated enum RunnerPose: CaseIterable, Sendable {
     case stand
     /// Mid-stride: left knee up and left hand forward.
     case jogLeft
@@ -28,11 +28,11 @@ enum RunnerPose: CaseIterable {
 }
 
 /// How the runner feels about the weather, for a sweat drop or a cold blue nose.
-enum RunnerMood {
+nonisolated enum RunnerMood: Sendable {
     case fine, cold, hot
 }
 
-enum RunnerArt {
+nonisolated enum RunnerArt {
     static let width = 18
     /// Rows above the head, for big hair, buns and pom-poms.
     static let headroom = 2
@@ -469,7 +469,7 @@ enum RunnerArt {
     }
 }
 
-extension PixelColor {
+nonisolated extension PixelColor {
     /// The same color lifted toward white.
     func lighter(_ amount: Double = 0.35) -> PixelColor {
         var color = self

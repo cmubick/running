@@ -41,6 +41,14 @@ was decided while building, and what's left.
   for treadmill and stationary bike, replay music that follows the speed for
   every activity, and an activity row on the Wear tab with hike difficulty and
   optional cycling gear.
+- **2026-12-16: no concurrency warnings.** App code stays main actor by default
+  (the Skate pattern); pure rule and drawing types are marked `nonisolated` so
+  any code can call them. Newly marked: the weather source protocols, the
+  `OutfitPicker` extension in `ActivityOutfit.swift`, `PixelColor`, `Palette`,
+  `PixelCanvas`, `PixelSprite`, `RunnerArt` (with its pose and mood), `Terrain`
+  and `TerrainCounts`. New rule or art types should start `nonisolated`; no
+  `@preconcurrency`, `nonisolated(unsafe)` or `MainActor.assumeIsolated` to hide
+  a warning. A clean Debug build has zero compiler warnings.
 
 ## Open questions (built behind seams, not blocking)
 

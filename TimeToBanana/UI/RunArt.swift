@@ -265,7 +265,7 @@ enum RunArt {
 }
 
 /// What kind of place a stretch of the run went through, for the replay's scenery.
-enum Terrain: Equatable {
+nonisolated enum Terrain: Equatable, Sendable {
     case park, water, city, downtown, suburb, open
 
     var name: String {
@@ -294,10 +294,10 @@ enum Terrain: Equatable {
     }
 }
 
-extension Terrain: Hashable {}
+nonisolated extension Terrain: Hashable {}
 
 /// Tallies of map colors around a point.
-struct TerrainCounts {
+nonisolated struct TerrainCounts: Sendable {
     var green = 0, water = 0, building = 0, road = 0, land = 0
     var total: Int { green + water + building + road + land }
 
