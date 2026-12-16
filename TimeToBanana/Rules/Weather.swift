@@ -88,7 +88,7 @@ nonisolated enum WeatherProblem: Error, Equatable, Sendable {
 }
 
 /// Hour-by-hour forecasts: WeatherKit on iOS. Covers now to `range` days out.
-protocol HourlyWeatherSource: Sendable {
+nonisolated protocol HourlyWeatherSource: Sendable {
     var rangeDays: Int { get }
     func weather(at place: Place, on date: Date) async throws -> WeatherMoment
 }
@@ -110,14 +110,14 @@ nonisolated struct DailyWeather: Codable, Equatable, Sendable {
 
 /// A long-range daily forecast (AccuWeather's 45-day, through the token server,
 /// if it is ever wanted). Covers up to `rangeDays` days out.
-protocol LongRangeWeatherSource: Sendable {
+nonisolated protocol LongRangeWeatherSource: Sendable {
     var rangeDays: Int { get }
     func daily(at place: Place, on date: Date) async throws -> DailyWeather
 }
 
 /// Typical weather for a place and day of the year, for any date (Visual
 /// Crossing's historical averages, through the token server).
-protocol TypicalWeatherSource: Sendable {
+nonisolated protocol TypicalWeatherSource: Sendable {
     func typical(at place: Place, on date: Date) async throws -> DailyWeather
 }
 

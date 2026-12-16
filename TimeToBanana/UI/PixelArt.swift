@@ -12,7 +12,7 @@ import SwiftUI
 
 // MARK: - Colors
 
-struct PixelColor: Hashable {
+nonisolated struct PixelColor: Hashable, Sendable {
     var r: UInt8, g: UInt8, b: UInt8, a: UInt8
 
     init(_ hex: UInt32, alpha: UInt8 = 255) {
@@ -44,7 +44,7 @@ struct PixelColor: Hashable {
 
 /// One fixed palette for the whole app, NES style: Skate's palette, plus a few
 /// colors for skies, bananas and paper.
-enum Palette {
+nonisolated enum Palette {
     static let black = PixelColor(0x101010)
     static let white = PixelColor(0xFCFCFC)
     static let lightGrey = PixelColor(0xBCBCBC)
@@ -97,7 +97,7 @@ enum Palette {
 // MARK: - Canvas
 
 /// A small RGBA bitmap. `y` counts up from the bottom, so art stacks from the ground up.
-struct PixelCanvas {
+nonisolated struct PixelCanvas: Sendable {
     let width: Int
     let height: Int
     private var pixels: [UInt8]
@@ -205,7 +205,7 @@ struct PixelCanvas {
 
 /// A sprite drawn as rows of characters, top row first. Each character is looked up
 /// in `colors`; anything not in it (like ".") is see-through. Short rows are padded.
-struct PixelSprite {
+nonisolated struct PixelSprite: Sendable {
     let rows: [[Character]]
     let colors: [Character: PixelColor]
     let width: Int

@@ -17,7 +17,7 @@ decisions made while building are in [BACKLOG.md](BACKLOG.md).
   repo has no image or audio files apart from the app icon, which a script
   also draws.
 - **Bundle ID:** `com.tuesdaygames.timetobanana`, team `ZYW8AH3KQP`.
-- **License:** MIT (see `LICENSE`).
+- **License:** Apache 2.0 (see `LICENSE`).
 
 ---
 

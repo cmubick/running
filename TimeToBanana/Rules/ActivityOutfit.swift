@@ -36,7 +36,7 @@ nonisolated enum CyclingGear: String, CaseIterable, Codable, Sendable {
     }
 }
 
-extension OutfitPicker {
+nonisolated extension OutfitPicker {
     /// Hike and ride changes on top of the outfit for the temperature and weather.
     static func addActivityGear(_ outfit: inout Outfit, reasons: inout [OutfitLineItem: OutfitReason],
                                 activity: Activity, t: Double, weather: WeatherMoment, gear: [CyclingGear]) {
