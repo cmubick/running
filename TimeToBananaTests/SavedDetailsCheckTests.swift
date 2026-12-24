@@ -80,20 +80,25 @@ struct SavedDetailsCheckTests {
             try RunDetailsFile.save(details("\(index)", daysAgo: 90, samples: 2000), in: folder)
             entries.append(entry("\(index)", daysAgo: 90))
         }
-        var finished = false
         let all = entries
-        let check = Task { @MainActor in
-            let found = await SavedDetailsCheck.run(all, full: true, now: now, folder: folder)
-            finished = true
-            return found
-        }
-        // Main actor work gets turns while the files are being read.
+        // Main actor work gets turns while the files are being read. Drawing tests
+        // running at the same time can keep the main actor busy for a whole check, so
+        // a check that saw few turns is repeated. One that held it would fail them all.
         var turns = 0
-        while !finished {
-            turns += 1
-            try await Task.sleep(for: .milliseconds(1))
+        for _ in 0..<10 where turns <= 5 {
+            turns = 0
+            var finished = false
+            let check = Task { @MainActor in
+                let found = await SavedDetailsCheck.run(all, full: true, now: now, folder: folder)
+                finished = true
+                return found
+            }
+            while !finished {
+                turns += 1
+                try await Task.sleep(for: .milliseconds(1))
+            }
+            #expect(await check.value.efforts.count == 40)
         }
-        #expect(await check.value.efforts.count == 40)
         #expect(turns > 5)
     }
 
