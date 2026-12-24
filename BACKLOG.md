@@ -50,6 +50,13 @@ was decided while building, and what's left.
   `@preconcurrency`, `nonisolated(unsafe)` or `MainActor.assumeIsolated` to hide
   a warning. A clean Debug build has zero compiler warnings.
 
+- **2026-12-24: saved workout details are read off the main actor, once.**
+  Every sync used to decode every details file twice on the main actor, which
+  froze the app for up to a minute at launch with a big journal. Now
+  `SavedDetailsCheck` reads them all in the background, once per version. Bump
+  `RunAnalysis.version` whenever `bestEfforts` changes, or workouts already
+  imported keep their old records.
+
 ## Open questions (built behind seams, not blocking)
 
 13. AccuWeather price for 11 to 45 days out.
