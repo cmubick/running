@@ -54,6 +54,10 @@ final class HealthImporter {
     /// an anchor only returns what changed after it, so walks and rides recorded
     /// before the update would otherwise never come in.
     private static let typesVersionKey = "healthTypesVersion"
+    /// The SavedDetailsCheck version every saved details file has been checked at.
+    private static let checkedKey = "healthDetailsChecked"
+    /// Health IDs whose details still have to be fetched again.
+    private static let refetchKey = "healthDetailsToRefetch"
     /// 1: runs. 2: runs, walks, hikes and rides.
     static let typesVersion = 2
 
@@ -75,20 +79,20 @@ final class HealthImporter {
     ]
 
     /// The workout types that come in, and what each is in the journal.
-    private static let activities: [(HKWorkoutActivityType, Activity)] = [
+    private nonisolated static let activities: [(HKWorkoutActivityType, Activity)] = [
         (.running, .run), (.walking, .walk), (.hiking, .hike), (.cycling, .bike),
     ]
 
-    static func activity(of workout: HKWorkout) -> Activity {
+    nonisolated static func activity(of workout: HKWorkout) -> Activity {
         activities.first { $0.0 == workout.workoutActivityType }?.1 ?? .run
     }
 
-    static func isIndoors(_ workout: HKWorkout) -> Bool {
+    nonisolated static func isIndoors(_ workout: HKWorkout) -> Bool {
         (workout.metadata?[HKMetadataKeyIndoorWorkout] as? NSNumber)?.boolValue ?? false
     }
 
     /// Distance comes from a different type for rides.
-    static func distanceType(_ activity: Activity) -> HKQuantityTypeIdentifier {
+    nonisolated static func distanceType(_ activity: Activity) -> HKQuantityTypeIdentifier {
         activity == .bike ? .distanceCycling : .distanceWalkingRunning
     }
 
@@ -223,20 +227,23 @@ final class HealthImporter {
             .sorted { $0.1.start > $1.1.start }
         var added = 0
         var runs: [HealthRun] = []
+        var fetched = 0
         for (index, (workout, start)) in wanted.enumerated() {
             var run = start
             // A workout already in the journal with its details saved needs only its
             // numbers refreshed, not its whole route and heart rate read again.
             if !(known.contains(run.id) && RunDetailsFile.exists(run.id)),
-               let details = await details(for: workout) {
-                try? RunDetailsFile.save(details)
-                run.bestEfforts = RunAnalysis.bestEfforts(details, activity: run.activity)
-                Self.addElevation(details, workout: workout, to: &run)
+               let detailed = await importDetails(for: workout) {
+                run = detailed
+                fetched += 1
             }
             runs.append(run)
-            if runs.count >= Self.batch {
+            // Every merge saves the whole journal, so only newly read workouts count
+            // towards a batch; ones that just need their numbers refreshed go together.
+            if fetched >= Self.batch {
                 added += journal.importRuns(runs)
                 runs = []
+                fetched = 0
             }
             if wanted.count > Self.batch { status = .importing(done: index + 1, of: wanted.count) }
         }
@@ -247,40 +254,49 @@ final class HealthImporter {
         status = .synced(added: added)
     }
 
-    /// Runs imported before the app kept full details: fetch them now, once each.
+    /// Runs imported before the app kept full details, saved by an older version, or
+    /// saved before their route reached Health: fetch them now. Best efforts are
+    /// worked out again when the analysis changes, so a smarter one (like ignoring
+    /// GPS jumps) reaches runs already imported.
     private func backfillDetails() async {
         guard let journal else { return }
-        // Best efforts worked out again from saved details, so a smarter analysis
-        // (like ignoring GPS jumps) reaches runs already imported.
-        for id in journal.journal.entries.compactMap(\.healthID) {
-            guard let saved = RunDetailsFile.load(id), (saved.formatVersion ?? 0) >= RunDetails.currentFormat else { continue }
-            let efforts = RunAnalysis.bestEfforts(saved, activity: saved.kind)
-            let stored = journal.journal.entries.first { $0.healthID == id }?.bestEffortTimes ?? [:]
-            if efforts != stored { journal.setBestEfforts(efforts, forHealthID: id) }
-        }
-        // Missing, saved by an older version of the importer, or a recent outdoor run
-        // saved before its route reached Health.
-        let recent = Date().addingTimeInterval(-30 * 86400)
-        let missing = journal.journal.entries.compactMap(\.healthID).filter { id in
-            guard let saved = RunDetailsFile.load(id) else { return true }
-            if (saved.formatVersion ?? 0) < RunDetails.currentFormat { return true }
-            return saved.isMissingRoute && saved.start > recent
-        }
-        for id in missing {
+        let defaults = UserDefaults.standard
+        let full = defaults.string(forKey: Self.checkedKey) != SavedDetailsCheck.version
+        let findings = await SavedDetailsCheck.run(journal.journal.entries, full: full)
+        journal.setBestEfforts(findings.efforts)
+
+        // Ones that couldn't be fetched last time (the phone was locked, say) are
+        // tried again, unless their entry has been deleted since.
+        let known = Set(journal.journal.entries.compactMap(\.healthID))
+        let earlier = (defaults.stringArray(forKey: Self.refetchKey) ?? []).filter(known.contains)
+        let wanted = earlier + findings.refetch.filter { !earlier.contains($0) }
+        var waiting = Set(wanted)
+        func saveWaiting() { defaults.set(wanted.filter(waiting.contains), forKey: Self.refetchKey) }
+        saveWaiting()
+        defaults.set(SavedDetailsCheck.version, forKey: Self.checkedKey)
+
+        var efforts: [String: [RecordDistance: Double]] = [:]
+        for id in wanted {
             guard let uuid = UUID(uuidString: id), let workout = await workout(uuid),
-                  let details = await details(for: workout) else { continue }
-            try? RunDetailsFile.save(details)
-            journal.setBestEfforts(RunAnalysis.bestEfforts(details, activity: details.kind), forHealthID: id)
+                  let run = await importDetails(for: workout) else { continue }
+            efforts[id] = run.bestEfforts
+            waiting.remove(id)
+            if efforts.count >= Self.batch {
+                journal.setBestEfforts(efforts)
+                efforts = [:]
+                saveWaiting()
+            }
         }
+        journal.setBestEfforts(efforts)
+        saveWaiting()
     }
 
     /// Fetches one run's details again now (when its saved file is missing or
     /// unreadable). True if it worked.
     func refetch(healthID id: String) async -> Bool {
         guard Self.isAvailable, let uuid = UUID(uuidString: id), let workout = await workout(uuid),
-              let details = await details(for: workout) else { return false }
-        try? RunDetailsFile.save(details)
-        journal?.setBestEfforts(RunAnalysis.bestEfforts(details, activity: details.kind), forHealthID: id)
+              let run = await importDetails(for: workout) else { return false }
+        journal?.setBestEfforts([id: run.bestEfforts])
         return true
     }
 
@@ -296,8 +312,20 @@ final class HealthImporter {
 
     // MARK: Details
 
+    /// Fetches a workout's details, saves them and works out its best efforts and
+    /// climb. Off the main actor: it's thousands of samples, and the app would freeze.
+    @concurrent
+    private nonisolated func importDetails(for workout: HKWorkout) async -> HealthRun? {
+        guard let details = await details(for: workout) else { return nil }
+        try? RunDetailsFile.save(details)
+        var run = Self.run(from: workout)
+        run.bestEfforts = RunAnalysis.bestEfforts(details, activity: run.activity)
+        Self.addElevation(details, workout: workout, to: &run)
+        return run
+    }
+
     /// Everything Health has for one workout.
-    func details(for workout: HKWorkout) async -> RunDetails? {
+    nonisolated func details(for workout: HKWorkout) async -> RunDetails? {
         let start = workout.startDate
         func offset(_ date: Date) -> Double { date.timeIntervalSince(start) }
         var details = RunDetails(healthID: workout.uuid.uuidString, start: start, durationSeconds: workout.duration,
@@ -392,7 +420,7 @@ final class HealthImporter {
     /// Watch and most apps), else ones from the app that recorded it during the run,
     /// and only then anything during the run. Never samples from every device at
     /// once: a phone and a watch both counting the same run would double it.
-    private func quantitySamples(_ identifier: HKQuantityTypeIdentifier, for workout: HKWorkout) async -> [HKQuantitySample] {
+    private nonisolated func quantitySamples(_ identifier: HKQuantityTypeIdentifier, for workout: HKWorkout) async -> [HKQuantitySample] {
         let during = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate,
                                                  options: .strictStartDate)
         let attempts: [NSPredicate] = [
@@ -411,7 +439,7 @@ final class HealthImporter {
         return all.filter { $0.sourceRevision.source == source }
     }
 
-    private func quantitySamples(_ identifier: HKQuantityTypeIdentifier, matching predicate: NSPredicate) async -> [HKQuantitySample] {
+    private nonisolated func quantitySamples(_ identifier: HKQuantityTypeIdentifier, matching predicate: NSPredicate) async -> [HKQuantitySample] {
         let sort = [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: HKQuantityType(identifier), predicate: predicate,
@@ -423,7 +451,7 @@ final class HealthImporter {
     }
 
     /// The GPS route, if the workout has one.
-    private func route(for workout: HKWorkout) async -> [CLLocation] {
+    private nonisolated func route(for workout: HKWorkout) async -> [CLLocation] {
         let routes: [HKWorkoutRoute] = await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: HKSeriesType.workoutRoute(),
                                       predicate: HKQuery.predicateForObjects(from: workout),
@@ -447,7 +475,7 @@ final class HealthImporter {
         return locations.sorted { $0.timestamp < $1.timestamp }
     }
 
-    static func run(from workout: HKWorkout) -> HealthRun {
+    nonisolated static func run(from workout: HKWorkout) -> HealthRun {
         let activity = activity(of: workout)
         let distance = workout.statistics(for: HKQuantityType(distanceType(activity)))?.sumQuantity()
         return HealthRun(id: workout.uuid.uuidString, start: workout.startDate, durationSeconds: workout.duration,
@@ -458,7 +486,7 @@ final class HealthImporter {
 
     /// Meters climbed and the highest point, for hike records: from the route's
     /// altitudes, else the climb the watch saved with the workout.
-    static func addElevation(_ details: RunDetails, workout: HKWorkout, to run: inout HealthRun) {
+    nonisolated static func addElevation(_ details: RunDetails, workout: HKWorkout, to run: inout HealthRun) {
         run.climbMeters = RunAnalysis.elevationGain(details.route)
             ?? (workout.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter())
         run.highestMeters = RunAnalysis.highestPoint(details)

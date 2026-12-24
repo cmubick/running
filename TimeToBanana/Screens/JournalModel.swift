@@ -95,12 +95,17 @@ final class JournalModel {
         write()
     }
 
-    /// Records the best efforts found in a run's detailed data.
-    func setBestEfforts(_ efforts: [RecordDistance: Double], forHealthID id: String) {
-        guard let index = journal.entries.firstIndex(where: { $0.healthID == id }) else { return }
-        var entry = journal.entries[index]
-        entry.bestEfforts = Dictionary(uniqueKeysWithValues: efforts.map { ($0.key.rawValue, $0.value) })
-        journal.save(entry)
+    /// Records the best efforts found in runs' detailed data, by Health ID. Many at
+    /// once, because every save writes the whole journal.
+    func setBestEfforts(_ efforts: [String: [RecordDistance: Double]]) {
+        var updated = journal
+        for index in updated.entries.indices {
+            guard let id = updated.entries[index].healthID, let found = efforts[id],
+                  found != updated.entries[index].bestEffortTimes else { continue }
+            updated.entries[index].bestEfforts = Dictionary(uniqueKeysWithValues: found.map { ($0.key.rawValue, $0.value) })
+        }
+        guard updated != journal else { return }
+        journal = updated
         write()
     }
 

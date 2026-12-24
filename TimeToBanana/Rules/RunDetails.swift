@@ -137,6 +137,10 @@ nonisolated struct Split: Equatable, Sendable {
 }
 
 nonisolated enum RunAnalysis {
+    /// Bump when `bestEfforts` changes, so workouts already imported are worked out
+    /// again (once, in the background: see SavedDetailsCheck).
+    static let version = 1
+
     /// A distance stream scaled so it ends at the workout's own total. If the
     /// samples added up to much more or less (two devices both counting, or gaps),
     /// the shape is kept but the length is the workout's.
