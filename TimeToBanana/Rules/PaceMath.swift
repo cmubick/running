@@ -11,6 +11,8 @@ import Foundation
 
 nonisolated enum PaceInput: String, CaseIterable, Codable, Sendable {
     case pacePerMile, pacePerKm, mph, kmh, run400, mile, fiveK, tenK, half, marathon
+    // Ultras.
+    case fiftyK, fiftyMiles, hundredK, hundredMiles, twoHundredMiles
 
     var name: String {
         switch self {
@@ -24,6 +26,11 @@ nonisolated enum PaceInput: String, CaseIterable, Codable, Sendable {
         case .tenK: "10K TIME"
         case .half: "HALF MARATHON TIME"
         case .marathon: "MARATHON TIME"
+        case .fiftyK: "50K TIME"
+        case .fiftyMiles: "50 MILE TIME"
+        case .hundredK: "100K TIME"
+        case .hundredMiles: "100 MILE TIME"
+        case .twoHundredMiles: "200 MILE TIME"
         }
     }
 
@@ -40,6 +47,11 @@ nonisolated enum PaceInput: String, CaseIterable, Codable, Sendable {
         case .tenK: "10K"
         case .half: "HALF"
         case .marathon: "MARATHON"
+        case .fiftyK: "50K"
+        case .fiftyMiles: "50 MI"
+        case .hundredK: "100K"
+        case .hundredMiles: "100 MI"
+        case .twoHundredMiles: "200 MI"
         }
     }
 
@@ -57,14 +69,27 @@ nonisolated enum PaceInput: String, CaseIterable, Codable, Sendable {
         case .tenK: 10000
         case .half: 21097.5
         case .marathon: 42195
+        case .fiftyK: 50000
+        case .fiftyMiles: Units.metersPerMile * 50
+        case .hundredK: 100000
+        case .hundredMiles: Units.metersPerMile * 100
+        case .twoHundredMiles: Units.metersPerMile * 200
         default: nil
         }
     }
 
-    /// Half and full marathon times always show hours.
-    var alwaysHours: Bool { self == .half || self == .marathon }
+    /// Longer than a marathon.
+    var isUltra: Bool { (raceMeters ?? 0) > 42195 }
 
-    static var races: [PaceInput] { [.run400, .mile, .fiveK, .tenK, .half, .marathon] }
+    /// Half marathon times and longer always show hours.
+    var alwaysHours: Bool { self == .half || self == .marathon || isUltra }
+
+    /// The most digits a time can have: h:mm:ss with two-digit hours, or three
+    /// for 200 miles, which can take over 100 hours.
+    var maxDigits: Int { self == .twoHundredMiles ? 7 : 6 }
+
+    /// Every race distance, shortest first.
+    static var races: [PaceInput] { allCases.filter(\.isRace) }
 
     static func regionDefault(_ unit: DistanceUnit) -> PaceInput {
         unit == .miles ? .pacePerMile : .pacePerKm
@@ -110,7 +135,7 @@ nonisolated enum PaceMath {
 
     /// Typed digits shown with their colons: "2215" as "22:15", "12215" as "1:22:15".
     static func display(digits: String, alwaysHours: Bool) -> String {
-        let digits = String(digits.filter(\.isNumber).prefix(6))
+        let digits = String(digits.filter(\.isNumber).prefix(7))
         if digits.isEmpty { return alwaysHours ? "0:00:00" : "0:00" }
         let padded = String(repeating: "0", count: max(0, (alwaysHours ? 5 : 3) - digits.count)) + digits
         var characters = Array(padded)

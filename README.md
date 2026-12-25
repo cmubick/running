@@ -79,7 +79,7 @@ and the last one is saved so the tab opens offline.
 
 ### Pace Calculator
 
-`Rules/PaceMath.swift`: one input in ten kinds, every conversion at the same
+`Rules/PaceMath.swift`: one input in 15 kinds (400 m to 200 miles), every conversion at the same
 pace, and race estimates that slow down with distance: Riegel's formula
 (`T2 = T1 x (D2/D1)^k`) from a race-time input, or from a 5K at the input's
 pace for a pace or speed. k comes from experience (1.08 / 1.06 / 1.05) unless

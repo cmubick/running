@@ -69,7 +69,7 @@ Pick any place and time, like your race on Sunday at 7 AM.
 
 PACE CALCULATOR
 Type one pace, speed or race time and see every other pace, speed and finish
-time, plus race predictions that know longer is slower.
+time, from 400 m to 200 miles, plus race predictions that know longer is slower.
 
 RUN JOURNAL
 Log runs and races. Upcoming races count down at the top, then ask how it went:

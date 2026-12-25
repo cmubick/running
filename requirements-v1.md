@@ -286,10 +286,12 @@ The dropdown choices (default **pace per mile**, or per km in a metric region):
 | 10K time | h:mm:ss |
 | Half marathon time | h:mm:ss |
 | Marathon time | h:mm:ss |
+| 50K, 50 mile, 100K and 100 mile times | h:mm:ss |
+| 200 mile time | h:mm:ss (hours can pass 100) |
 
 - Times use a number pad, with the colons filled in as you type (typing `2215`
   reads as 22:15).
-- Half and full marathon times need hours, so the time field grows to h:mm:ss
+- Half marathon times and longer need hours, so the time field grows to h:mm:ss
   for those, and for anything over 59:59.
 - mph and km/h aren't times, so the field switches to a decimal number pad.
 - Nonsense (a 5K in 4 minutes, a 3-hour mile) shows a gentle pixel "HMM?"
@@ -298,8 +300,8 @@ The dropdown choices (default **pace per mile**, or per km in a metric region):
 ### 4.3 Conversions
 
 At the input's own pace, show every other choice in the dropdown: pace per mile,
-pace per km, mph, km/h, and the finish times for 400 m, 1 mile, 5K, 10K, half and
-marathon. The row matching the input is highlighted. These are straight math:
+pace per km, mph, km/h, and the finish times for 400 m, 1 mile, 5K, 10K, half,
+marathon, 50K, 50 miles, 100K, 100 miles and 200 miles. The row matching the input is highlighted. These are straight math:
 same pace, any distance.
 
 ### 4.4 Estimates
@@ -308,7 +310,7 @@ The conversions above already show every finish time at the same pace, so the
 estimates are **real predictions: longer races are slower** (decided
 2026-11-30, replacing the earlier even-pace default). There is no toggle.
 
-- **From a race time** (400 m, mile, 5K, 10K, half or marathon): predict the
+- **From a race time** (400 m up to 200 miles): predict the
   other race distances from it.
 - **From a pace or speed:** treat it as a 5K race pace ("IF YOU CAN RACE A 5K AT
   THIS PACE") and predict the other distances from that 5K.
@@ -328,6 +330,9 @@ estimates are **real predictions: longer races are slower** (decided
 - A one-line note under the estimates: "ESTIMATES ASSUME YOU TRAINED FOR THE
   DISTANCE." Marathon predictions from a 5K are optimistic for people who
   haven't done the long runs; k > 1.06 is the honest fix and the note says so.
+- **Ultras** (added 2026-12-25) use the same formula and k. Riegel fitted it to
+  races up to about four hours, so past the marathon it runs optimistic; a second
+  note calls those times a best case (flat ground, no long stops or sleep).
 
 The pace math is plain code with unit tests against known values, so the
 Kotlin port can check it gives the same answers.
