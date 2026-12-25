@@ -60,6 +60,48 @@ struct PaceInputTests {
     }
 }
 
+struct UltraTests {
+    @Test func distancesRunShortestToLongest() {
+        let meters = PaceInput.races.compactMap(\.raceMeters)
+        #expect(meters == meters.sorted())
+        #expect(PaceInput.races.filter(\.isUltra) == [.fiftyK, .fiftyMiles, .hundredK, .hundredMiles, .twoHundredMiles])
+        #expect(!PaceInput.marathon.isUltra)
+    }
+
+    @Test func evenPaceFinishTimes() {
+        let rows = PaceMath.conversions(speed: Units.metersPerMile / 600) // 10:00 a mile
+        func time(_ kind: PaceInput) -> String { PaceMath.text(rows.first { $0.kind == kind }!) }
+        #expect(time(.fiftyK) == "5:10:41")
+        #expect(time(.fiftyMiles) == "8:20:00")
+        #expect(time(.hundredK) == "10:21:22")
+        #expect(time(.hundredMiles) == "16:40:00")
+        #expect(time(.twoHundredMiles) == "33:20:00")
+    }
+
+    @Test func aTimeOverAHundredHoursReads() {
+        #expect(PaceMath.display(digits: "1003000", alwaysHours: true) == "100:30:00")
+        #expect(PaceMath.seconds(fromDigits: "1003000") == 361800)
+        guard case .ok(let speed) = PaceMath.speed(input: .twoHundredMiles, text: "1003000") else {
+            Issue.record("200 miles in 100:30:00 should be fine")
+            return
+        }
+        #expect(abs(PaceMath.value(of: .twoHundredMiles, speed: speed) - 361800) < 0.001)
+    }
+
+    @Test func aTwentyFourHourHundredIsFineAndATwoHourOneIsNot() {
+        #expect(PaceMath.speed(input: .hundredMiles, text: "240000") == .ok(speed: Units.metersPerMile * 100 / 86400))
+        #expect(PaceMath.speed(input: .hundredMiles, text: "20000") == .hmm)
+    }
+
+    @Test func ultrasAreEstimatedSlowerThanTheMarathon() {
+        let rows = PaceMath.estimates(input: .marathon, speed: 42195 / 14400, k: 1.06, unit: .miles)
+        let paces = rows.filter { $0.kind.isUltra }.compactMap(\.pace)
+        #expect(paces.count == 5)
+        #expect(paces == paces.sorted())
+        #expect(paces[0] > 14400 / (42195 / Units.metersPerMile))
+    }
+}
+
 struct RiegelTests {
     /// The requirements' example: a 22:00 5K with k = 1.06.
     @Test func the22Minute5K() {

@@ -164,7 +164,7 @@ struct PaceScreen: View {
         return PaceMath.display(digits: digits, alwaysHours: hours)
     }
 
-    /// Digits only for times (up to h:mm:ss); a number with one decimal for speeds.
+    /// Digits only for times (up to the kind's longest); a number with one decimal for speeds.
     private func clean(_ value: String) -> String {
         if kind.isSpeed {
             var whole = "", decimal = ""
@@ -182,7 +182,7 @@ struct PaceScreen: View {
             }
             return seenPoint ? (whole.isEmpty ? "0" : whole) + "." + decimal : whole
         }
-        return String(value.filter(\.isNumber).prefix(6))
+        return String(value.filter(\.isNumber).prefix(kind.maxDigits))
     }
 
     // MARK: Results
@@ -215,6 +215,8 @@ struct PaceScreen: View {
                 }
                 PixelText("ESTIMATES ASSUME YOU TRAINED FOR THE DISTANCE. FADE MORE OR LESS? CHANGE K ON ME.", scale: 1,
                           color: Palette.lightGrey)
+                PixelText("ULTRA TIMES ARE A BEST CASE: FLAT GROUND, NO LONG STOPS OR SLEEP. TRAILS AND CLIMBS TAKE LONGER.",
+                          scale: 1, color: Palette.lightGrey)
             }
         }
     }
