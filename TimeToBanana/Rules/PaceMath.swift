@@ -140,9 +140,9 @@ nonisolated enum PaceMath {
         let padded = String(repeating: "0", count: max(0, (alwaysHours ? 5 : 3) - digits.count)) + digits
         var characters = Array(padded)
         var out = ""
-        // Insert colons from the right, every two digits.
+        // Colons from the right for seconds and minutes; whatever is left is hours ("100:30:00").
         var groups: [String] = []
-        while characters.count > 2 {
+        while characters.count > 2, groups.count < 2 {
             groups.insert(String(characters.suffix(2)), at: 0)
             characters.removeLast(2)
         }
