@@ -76,11 +76,10 @@ struct BestWindowTests {
     @Test func oneWetHourSpoilsALongWindow() {
         var settings = AppSettings()
         settings.windowMinutes = 180
-        // The mornings average warmer, but the afternoon has a downpour in the middle.
+        // The afternoon is nicer hour for hour, but every three hours of it has a downpour.
         let hours = forecast { hour, moment in
-            moment.feelsLike = hour < 12 ? 62 : 50
-            if hour == 15 || hour == 18 { moment.precipitationChance = 0.9 }
-            if hour == 12 { moment.feelsLike = 62 }
+            moment.feelsLike = hour < 13 ? 62 : 50
+            if [13, 16, 19].contains(hour) { moment.precipitationChance = 0.9 }
         }
         #expect(pick(hours, settings: settings)?.window?.start == at(5, 30))
     }
