@@ -273,6 +273,10 @@ time dresses the runner for it. Once today has no time left, it shows tomorrow.
 - **Settings on ME:** run length (30 minutes to 3 hours, default 1 hour), the
   hours they'd run (default 5 AM to 9 PM), and DON'T MIND, PREFER NOT (default)
   or NEVER for rain and snow, wind, and the dark.
+- **Reminder:** REMIND ME 15 MIN BEFORE sets one alert on the phone (a local
+  notification, no server). It asks to send notifications on the first tap. If
+  the best time changes afterward, the reminder stays put and the panel offers
+  to move it. Only one is set at a time.
 - **Time zones:** a picked city uses its own clock. Changing city keeps the
   time on the clock, and a race's start time is the time at the race.
 
@@ -618,7 +622,7 @@ In rough order:
 3. **Personalized training program:** pick a race from the journal, get a plan
    that counts down to it, built from the user's pace and experience.
 4. **Use my races** for the pace estimates (5.2 feeds 4.4).
-5. **Best time to run today:** done, see 3.8. Later: a notification and a widget.
+5. **Best time to run today:** done, see 3.8. Later: a widget.
 6. **Learn from swaps and logged outfits** to tune the user's hot/cold offset.
 7. **Race morning reminder** with the race-day forecast and outfit (needs
    notifications).

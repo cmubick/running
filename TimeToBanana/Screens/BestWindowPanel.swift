@@ -34,6 +34,7 @@ struct BestWindowPanel: View {
                 case .nothingFits:
                     PixelText("IT'S DARK FOR ALL THE HOURS YOU'D RUN \(day). CHANGE THEM ON ME.", scale: 2)
                 }
+                ReminderRow(window: best.window, calendar: wear.calendar)
                 bars
             }
         }

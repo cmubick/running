@@ -111,6 +111,8 @@ nonisolated enum Tuning {
     static let windowTie = 0.5
     /// Windows start every half hour.
     static let windowStep: TimeInterval = 30 * 60
+    /// The reminder goes off this long before the window.
+    static let reminderLead: TimeInterval = 15 * 60
 
     // MARK: The runner's buddy and face
 
