@@ -219,10 +219,12 @@ struct OutfitWeatherTests {
 
 private struct FakeHourly: HourlyWeatherSource {
     let rangeDays = 10
-    func weather(at place: Place, on date: Date) async throws -> WeatherMoment {
-        var moment = TimeToBanana_weather(55)
-        moment.date = date
-        return moment
+    func hours(at place: Place, from start: Date, to end: Date, calendar: Calendar) async throws -> [WeatherMoment] {
+        stride(from: start, to: end, by: 3600).map { date in
+            var moment = TimeToBanana_weather(55)
+            moment.date = date
+            return moment
+        }
     }
 }
 
@@ -266,6 +268,18 @@ struct ForecastRouterTests {
         #expect(later.kind == .longRange)
         let far = try await router.weather(at: place, on: date(daysOut: 90, hour: 7, from: now), now: now)
         #expect(far.kind == .typical)
+    }
+
+    @Test func todayComesWithTomorrow() async throws {
+        let now = Date()
+        let router = ForecastRouter(hourly: FakeHourly(), calendar: calendar)
+        let today = try await router.forecast(at: place, on: now, now: now)
+        #expect(today.moment.date == now)
+        #expect((47...49).contains(today.hours.count))
+        let later = date(daysOut: 3, hour: 7, from: now)
+        let other = try await router.forecast(at: place, on: later, now: now)
+        #expect(other.moment.date == later)
+        #expect((23...25).contains(other.hours.count))
     }
 
     @Test func withoutLongRangeSourcesFarDatesSaySo() async {

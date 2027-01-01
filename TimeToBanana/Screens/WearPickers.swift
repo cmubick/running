@@ -108,7 +108,7 @@ struct TimePicker: View {
 
     /// The end of the last day with an hourly forecast.
     private var latest: Date {
-        let calendar = Calendar.current
+        let calendar = wear.calendar
         let start = calendar.startOfDay(for: Date())
         let end = calendar.date(byAdding: .day, value: Tuning.hourlyDays + 1, to: start) ?? Date()
         return end.addingTimeInterval(-60)
@@ -127,7 +127,7 @@ struct TimePicker: View {
                 }
                 .buttonStyle(PixelButtonStyle())
                 PixelText("OR PICK A DAY AND TIME", scale: 2, color: Palette.banana)
-                QuarterHourPicker(date: $date, range: Date()...latest)
+                QuarterHourPicker(date: $date, range: Date()...latest, timeZone: wear.calendar.timeZone)
                     .tint(Palette.banana.color)
                     .colorScheme(.dark)
                 Button {
@@ -135,7 +135,7 @@ struct TimePicker: View {
                     Task { await wear.pick(date: date) }
                     dismiss()
                 } label: {
-                    PixelText("USE \(Format.when(date))", scale: 2).frame(maxWidth: .infinity)
+                    PixelText("USE \(Format.when(date, calendar: wear.calendar))", scale: 2).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PixelButtonStyle(fill: Palette.green, edge: Palette.darkGreen))
                 PixelText("FORECASTS GO 10 DAYS AHEAD.", scale: 1, color: Palette.lightGrey)
@@ -156,6 +156,8 @@ struct TimePicker: View {
 struct QuarterHourPicker: UIViewRepresentable {
     @Binding var date: Date
     let range: ClosedRange<Date>
+    /// The place's, so 7:00 is 7:00 there.
+    var timeZone = TimeZone.current
 
     static let minutes = 15
 
@@ -183,6 +185,7 @@ struct QuarterHourPicker: UIViewRepresentable {
 
     func updateUIView(_ picker: UIDatePicker, context: Context) {
         context.coordinator.parent = self
+        picker.timeZone = timeZone
         // The first choice is the next quarter hour, not one already past.
         picker.minimumDate = Self.earliest(after: range.lowerBound)
         picker.maximumDate = range.upperBound

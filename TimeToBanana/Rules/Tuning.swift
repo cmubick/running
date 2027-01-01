@@ -79,6 +79,39 @@ nonisolated enum Tuning {
     static let heatFrom = 80.0
     static let stickyDewPoint = 65.0
 
+    // MARK: The best time to run (requirements 3.8). Costs are points off 100.
+
+    /// This close to the ideal temperature is as good as ideal.
+    static let idealSlack = 3.0
+    /// For each degree past that. Heat slows a run more than cold does.
+    static let hotCost = 2.0
+    static let coldCost = 1.25
+    static let temperatureCostMost = 70.0
+    /// For a certain chance of rain; a 20% chance costs a fifth of it.
+    static let rainCost = 50.0
+    /// For each inch in the hour, on top.
+    static let rainAmountCost = 100.0
+    static let rainAmountCostMost = 20.0
+    /// For each mph over a breeze.
+    static let breezeMph = 8.0
+    static let windCost = 1.5
+    static let windCostMost = 30.0
+    /// For each degree of dew point over this.
+    static let stickyFrom = 60.0
+    static let stickyCost = 1.5
+    static let stickyCostMost = 25.0
+    /// For each step of UV from `highUV`.
+    static let sunCost = 4.0
+    static let sunCostMost = 20.0
+    /// For a whole hour in the dark: clearly better weather still wins.
+    static let darkCost = 12.0
+    /// A window scoring less than this is only the least bad.
+    static let goodWindow = 50.0
+    /// Windows this close count as tied, and the earliest wins.
+    static let windowTie = 0.5
+    /// Windows start every half hour.
+    static let windowStep: TimeInterval = 30 * 60
+
     // MARK: The runner's buddy and face
 
     static let dogCoatBelow = 35.0

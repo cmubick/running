@@ -410,7 +410,7 @@ struct RaceCard: View {
                     }
                     if status == .upcoming || days == 0, let place = race.place, days <= Tuning.hourlyDays {
                         cardButton("WHAT TO WEAR", fill: Palette.blue, edge: Palette.navyEdge) {
-                            Task { await wear.pick(place); await wear.pick(date: entry.date) }
+                            Task { await wear.pick(place, raceTime: entry.date) }
                             app.tab = .wear
                         }
                     }

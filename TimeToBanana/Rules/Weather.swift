@@ -78,6 +78,22 @@ nonisolated struct Place: Codable, Equatable, Hashable, Sendable {
     var name: String
     var latitude: Double
     var longitude: Double
+    /// "America/New_York". Nil for where the phone is, and for places saved before this was.
+    var timeZoneID: String?
+
+    /// The place's own time zone; the phone's if it isn't known.
+    var timeZone: TimeZone { timeZoneID.flatMap(TimeZone.init(identifier:)) ?? .current }
+}
+
+nonisolated enum ClockTime {
+    /// The same time on the clock in another time zone: 7 AM in Portland to 7 AM in Boston.
+    static func moved(_ date: Date, from: TimeZone, to: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = from
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        calendar.timeZone = to
+        return calendar.date(from: parts) ?? date
+    }
 }
 
 nonisolated enum WeatherProblem: Error, Equatable, Sendable {
@@ -90,7 +106,15 @@ nonisolated enum WeatherProblem: Error, Equatable, Sendable {
 /// Hour-by-hour forecasts: WeatherKit on iOS. Covers now to `range` days out.
 nonisolated protocol HourlyWeatherSource: Sendable {
     var rangeDays: Int { get }
-    func weather(at place: Place, on date: Date) async throws -> WeatherMoment
+    /// A moment for each hour between two dates, in order, each dated when its hour starts.
+    /// The calendar is in the place's time zone.
+    func hours(at place: Place, from start: Date, to end: Date, calendar: Calendar) async throws -> [WeatherMoment]
+}
+
+/// The weather for a moment, and the hours around it when there's an hourly forecast.
+nonisolated struct Forecast: Sendable {
+    var moment: WeatherMoment
+    var hours: [WeatherMoment] = []
 }
 
 /// A day's low and high, and the rest, for a day further out than hourly forecasts go.
@@ -130,19 +154,39 @@ nonisolated struct ForecastRouter: Sendable {
     var calendar = Calendar.current
 
     func weather(at place: Place, on date: Date, now: Date = Date()) async throws -> WeatherMoment {
+        try await forecast(at: place, on: date, now: now).moment
+    }
+
+    /// The whole day's hours come in one request, for the outfit and the best time
+    /// to run. Today comes with tomorrow, for when today's hours have gone by.
+    func forecast(at place: Place, on date: Date, now: Date = Date()) async throws -> Forecast {
         let days = ForecastRouter.daysOut(from: now, to: date, calendar: calendar)
         if days <= hourly.rangeDays {
-            return try await hourly.weather(at: place, on: date)
+            let start = calendar.startOfDay(for: date)
+            let end = calendar.date(byAdding: .day, value: days == 0 ? 2 : 1, to: start) ?? start.addingTimeInterval(86400)
+            let hours = try await hourly.hours(at: place, from: start, to: end, calendar: calendar)
+            guard let moment = ForecastRouter.moment(at: date, in: hours) else {
+                throw WeatherProblem.unavailable("no hourly forecast")
+            }
+            return Forecast(moment: moment, hours: hours)
         }
         if let longRange, days <= longRange.rangeDays {
             let day = try await longRange.daily(at: place, on: date)
-            return ForecastRouter.estimate(day, at: date, kind: .longRange, calendar: calendar)
+            return Forecast(moment: ForecastRouter.estimate(day, at: date, kind: .longRange, calendar: calendar))
         }
         if let typical {
             let day = try await typical.typical(at: place, on: date)
-            return ForecastRouter.estimate(day, at: date, kind: .typical, calendar: calendar)
+            return Forecast(moment: ForecastRouter.estimate(day, at: date, kind: .typical, calendar: calendar))
         }
         throw WeatherProblem.tooFarOut(daysOut: days)
+    }
+
+    /// The hour a date falls in, as the weather for that date. Nil if the hours don't reach it.
+    static func moment(at date: Date, in hours: [WeatherMoment]) -> WeatherMoment? {
+        guard var moment = hours.last(where: { $0.date <= date }),
+              date.timeIntervalSince(moment.date) < 3600 else { return nil }
+        moment.date = date
+        return moment
     }
 
     /// Whole calendar days from `now` to `date` (0 for later today).

@@ -18,6 +18,8 @@ nonisolated struct SavedPlaces: Codable, Equatable, Sendable {
     mutating func used(_ place: Place) {
         recent.removeAll { $0.name == place.name }
         recent.insert(place, at: 0)
+        // A star saved before places had time zones picks one up.
+        if let index = favorites.firstIndex(where: { $0.name == place.name }) { favorites[index] = place }
         if recent.count > Self.recentLimit { recent.removeLast(recent.count - Self.recentLimit) }
     }
 

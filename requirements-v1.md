@@ -257,6 +257,25 @@ Like the skater builder in Skate:
 
 ---
 
+### 3.8 Best time to run
+
+Added 2027-01-01 (Chris). A panel on the Wear tab, under the weather, gives the
+best time to run on the day being shown, with a bar for each hour. Tapping the
+time dresses the runner for it. Once today has no time left, it shows tomorrow.
+
+- **Each hour** starts at 100 and loses points for being far from the ideal
+  running temperature (feels like; heat costs more than cold), rain, wind, high
+  dew point, strong sun and darkness. Temperature and rain count most.
+- **The window** scores half its average and half its worst hour, so one
+  downpour isn't averaged away. Near ties go to the earliest.
+- **Thunderstorms** are never suggested.
+- **A bad day says so:** "LEAST BAD TIME TO RUN", with the main reason.
+- **Settings on ME:** run length (30 minutes to 3 hours, default 1 hour), the
+  hours they'd run (default 5 AM to 9 PM), and DON'T MIND, PREFER NOT (default)
+  or NEVER for rain and snow, wind, and the dark.
+- **Time zones:** a picked city uses its own clock. Changing city keeps the
+  time on the clock, and a race's start time is the time at the race.
+
 ## 4. Pace Calculator
 
 ### 4.1 The screen
@@ -599,7 +618,7 @@ In rough order:
 3. **Personalized training program:** pick a race from the journal, get a plan
    that counts down to it, built from the user's pace and experience.
 4. **Use my races** for the pace estimates (5.2 feeds 4.4).
-5. **Best time to run today:** score each hour against the ideal temperature.
+5. **Best time to run today:** done, see 3.8. Later: a notification and a widget.
 6. **Learn from swaps and logged outfits** to tune the user's hot/cold offset.
 7. **Race morning reminder** with the race-day forecast and outfit (needs
    notifications).

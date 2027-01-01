@@ -43,7 +43,8 @@ struct WearScreen: View {
                         if let weather = wear.weather, let advice {
                             WeatherLine(weather: weather, settings: app.settings, attribution: wear.attribution,
                                         fetchedAt: wear.fetchedAt, failed: wear.refreshFailed,
-                                        when: Format.when(wear.date))
+                                        when: Format.when(wear.date, calendar: wear.calendar))
+                            if let best = wear.bestWindow(settings: app.settings) { BestWindowPanel(best: best) }
                             activityRow
                             if wear.activity == .run { runTypeRow }
                             if wear.activity == .hike { hikeRow }
@@ -100,14 +101,14 @@ struct WearScreen: View {
         } label: {
             HStack(spacing: 6) {
                 PixelImage(canvas: MiscArt.icon(MiscArt.clock), scale: 2)
-                PixelText(Format.when(wear.date), scale: 2)
+                PixelText(Format.when(wear.date, calendar: wear.calendar), scale: 2)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(PixelButtonStyle(fill: Palette.panelLight, edge: Palette.black))
-        .accessibilityLabel("Time: \(Format.when(wear.date).capitalized). Change time")
+        .accessibilityLabel("Time: \(Format.when(wear.date, calendar: wear.calendar).capitalized). Change time")
     }
 
     private var placeLabel: String {

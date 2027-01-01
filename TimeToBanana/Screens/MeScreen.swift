@@ -35,6 +35,7 @@ struct MeScreen: View {
                     RunnerBuilder()
                     BuddyPicker()
                     WearSettingsPanel()
+                    WindowSettingsPanel()
                     CyclingGearPanel()
                     PaceSettingsPanel()
                     HealthPanel()
