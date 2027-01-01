@@ -84,7 +84,8 @@ clock of the place picked, not the phone's.
 hour starts at 100 and loses points for temperature, rain, wind, sticky air,
 sun and darkness; the window with the best hours wins. The costs are in
 `Rules/Tuning.swift`, the runner's choices on ME, and the panel in
-`Screens/BestWindowPanel.swift`.
+`Screens/BestWindowPanel.swift`. REMIND ME sets a local notification 15 minutes
+before (`Services/ReminderService.swift`).
 
 ### Pace Calculator
 

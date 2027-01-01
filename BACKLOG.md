@@ -45,6 +45,9 @@ was decided while building, and what's left.
   PREFER NOT by default: clearly better weather still wins. Windows start every
   half hour. It's about runs, whatever activity is picked. Left for later: a
   notification and a widget.
+- **2027-01-01: a reminder before the best time to run** (Chris), 15 minutes
+  ahead. One at a time, and it doesn't move by itself when the forecast does:
+  the panel offers to move it.
 - **2026-12-16: no concurrency warnings.** App code stays main actor by default
   (the Skate pattern); pure rule and drawing types are marked `nonisolated` so
   any code can call them. Newly marked: the weather source protocols, the

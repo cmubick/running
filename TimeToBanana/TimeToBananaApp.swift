@@ -17,6 +17,7 @@ struct TimeToBananaApp: App {
 
     init() {
         Store.shared.start()
+        ReminderService.shared.start()
     }
 
     var body: some Scene {
@@ -46,6 +47,7 @@ struct TimeToBananaApp: App {
                     case .background: wear.wentToBackground()
                     case .active:
                         Task { await wear.cameBack() }
+                        Task { await ReminderService.shared.checkPermission() }
                         // Catch up on runs that came in while the app was closed.
                         if model.settings.healthImport { Task { await HealthImporter.shared.sync() } }
                     default: break
