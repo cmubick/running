@@ -41,6 +41,10 @@ was decided while building, and what's left.
   for treadmill and stationary bike, replay music that follows the speed for
   every activity, and an activity row on the Wear tab with hike difficulty and
   optional cycling gear.
+- **2027-01-01: best time to run** (Chris). Requirements 3.8. Dark hours are
+  PREFER NOT by default: clearly better weather still wins. Windows start every
+  half hour. It's about runs, whatever activity is picked. Left for later: a
+  notification and a widget.
 - **2026-12-16: no concurrency warnings.** App code stays main actor by default
   (the Skate pattern); pure rule and drawing types are marked `nonisolated` so
   any code can call them. Newly marked: the weather source protocols, the

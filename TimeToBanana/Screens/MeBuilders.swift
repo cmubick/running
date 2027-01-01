@@ -252,6 +252,42 @@ struct WearSettingsPanel: View {
     }
 }
 
+// MARK: - Best time to run
+
+struct WindowSettingsPanel: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var app = app
+        PixelPanel {
+            VStack(alignment: .leading, spacing: 14) {
+                PixelText("BEST TIME TO RUN", scale: 2, color: Palette.banana)
+                row("RUN LENGTH", Format.length(minutes: app.settings.windowMinutes)) { app.settings.stepWindowLength($0) }
+                row("NOT BEFORE", Format.hour(app.settings.windowEarliest)) { app.settings.stepWindowEarliest($0) }
+                row("DONE BY", Format.hour(app.settings.windowLatest)) { app.settings.stepWindowLatest($0) }
+                tolerance("RAIN AND SNOW", $app.settings.windowRain)
+                tolerance("WIND", $app.settings.windowWind)
+                tolerance("THE DARK", $app.settings.windowDark)
+                PixelText("IT ALSO AIMS FOR YOUR IDEAL TEMPERATURE, ABOVE.", scale: 1, color: Palette.lightGrey)
+            }
+        }
+    }
+
+    private func row(_ title: String, _ value: String, step: @escaping (Int) -> Void) -> some View {
+        HStack {
+            FieldLabel(title)
+            Spacer()
+            Stepper3(label: value, step: step)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title.capitalized)
+    }
+
+    private func tolerance(_ title: String, _ value: Binding<Tolerance>) -> some View {
+        PixelChoiceRow(title: title, choices: Tolerance.allCases, selection: value, fillsWidth: true) { $0.name }
+    }
+}
+
 // MARK: - Pace settings
 
 struct PaceSettingsPanel: View {

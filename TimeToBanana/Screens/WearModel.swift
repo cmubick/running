@@ -3,7 +3,7 @@
 //  TimeToBanana
 //
 //  The Wear tab's state: where and when, the forecast for it, and the outfit.
-//  Keeps forecasts for 30 minutes per place and hour, remembers the last one
+//  Keeps forecasts for 30 minutes per place and day, remembers the last one
 //  so the tab works offline, and goes back to "here, now" after an hour away.
 //
 
@@ -34,6 +34,8 @@ final class WearModel {
     var hikeEffort: HikeEffort = .medium
     private(set) var status: Status = .idle
     private(set) var weather: WeatherMoment?
+    /// The hourly forecast for the day being shown (and tomorrow, if that's today).
+    private(set) var hours: [WeatherMoment] = []
     /// When `weather` was fetched.
     private(set) var fetchedAt: Date?
     /// The place the weather is for, named.
@@ -48,7 +50,7 @@ final class WearModel {
     let locationService = LocationService()
     @ObservationIgnored private let router: ForecastRouter
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var cache: [String: (moment: WeatherMoment, fetched: Date, name: String)] = [:]
+    @ObservationIgnored private var cache: [String: (hours: [WeatherMoment], fetched: Date)] = [:]
     @ObservationIgnored private var leftAt: Date?
     @ObservationIgnored private var started = false
 
@@ -82,7 +84,19 @@ final class WearModel {
         var name: String
     }
 
+    /// Times are on the clock of the place being shown, not the phone's.
+    var calendar: Calendar {
+        var calendar = Calendar.current
+        if case .place(let place) = location { calendar.timeZone = place.timeZone }
+        return calendar
+    }
+
     // MARK: Advice
+
+    /// The best time to run on the day being shown.
+    func bestWindow(settings: AppSettings, now: Date = Date()) -> BestWindow? {
+        BestWindow.pick(from: hours, on: date ?? now, now: now, settings: settings, calendar: calendar)
+    }
 
     func advice(settings: AppSettings) -> OutfitAdvice? {
         guard let weather else { return nil }
@@ -125,14 +139,25 @@ final class WearModel {
         if started { await refresh() }
     }
 
-    func pick(_ place: Place?) async {
+    /// Goes to a place, keeping the time on the clock: 7 AM here becomes 7 AM there.
+    /// `raceTime` also sets the time, from a race typed in on this phone's clock.
+    func pick(_ place: Place?, raceTime: Date? = nil) async {
+        let oldZone = raceTime == nil ? calendar.timeZone : .current
+        let clockTime = raceTime ?? date
+        swaps = [:]
         if let place {
             location = .place(place)
-            savedPlaces.used(place)
+            let zoned = await locationService.withTimeZone(place)
+            // Another place was picked while this one's time zone was being looked up.
+            guard location == .place(place) else { return }
+            location = .place(zoned)
+            savedPlaces.used(zoned)
         } else {
             location = .here
         }
-        swaps = [:]
+        date = clockTime.map { ClockTime.moved($0, from: oldZone, to: calendar.timeZone) }
+        // That time may already have gone by there.
+        if raceTime == nil, let moved = date, moved < Date() { date = nil }
         // Choosing current location always finds it again.
         await refresh(force: place == nil)
     }
@@ -168,25 +193,28 @@ final class WearModel {
             }
         }
         let when = date ?? Date()
-        let hour = Calendar.current.dateInterval(of: .hour, for: when)?.start ?? when
-        let key = String(format: "%.2f,%.2f,%.0f", place.latitude, place.longitude, hour.timeIntervalSince1970)
-        if !force, let cached = cache[key], Date().timeIntervalSince(cached.fetched) < Tuning.cacheSeconds {
-            show(cached.moment, fetched: cached.fetched, name: place.name)
+        var router = self.router
+        router.calendar = calendar
+        let day = router.calendar.startOfDay(for: when)
+        let key = String(format: "%.2f,%.2f,%.0f", place.latitude, place.longitude, day.timeIntervalSince1970)
+        if !force, let cached = cache[key], Date().timeIntervalSince(cached.fetched) < Tuning.cacheSeconds,
+           let moment = ForecastRouter.moment(at: when, in: cached.hours) {
+            show(Forecast(moment: moment, hours: cached.hours), fetched: cached.fetched, name: place.name)
             return
         }
         if weather == nil || placeName != place.name { status = .loading }
         do {
-            var moment = try await router.weather(at: place, on: when)
-            if date == nil { moment.date = Date() }
+            let forecast = try await router.forecast(at: place, on: when)
             let now = Date()
-            cache[key] = (moment, now, place.name)
-            show(moment, fetched: now, name: place.name)
-            if let data = try? JSONEncoder().encode(LastWeather(moment: moment, fetched: now, name: place.name)) {
+            cache[key] = (forecast.hours, now)
+            show(forecast, fetched: now, name: place.name)
+            if let data = try? JSONEncoder().encode(LastWeather(moment: forecast.moment, fetched: now, name: place.name)) {
                 defaults.set(data, forKey: Self.lastKey)
             }
         } catch WeatherProblem.tooFarOut {
             placeName = place.name
             weather = nil
+            hours = []
             status = .tooFarOut
         } catch {
             // Keep showing the last forecast, with its age, if there is one for here.
@@ -198,8 +226,9 @@ final class WearModel {
     /// True when the last refresh didn't reach the weather service.
     private(set) var refreshFailed = false
 
-    private func show(_ moment: WeatherMoment, fetched: Date, name: String) {
-        weather = moment
+    private func show(_ forecast: Forecast, fetched: Date, name: String) {
+        weather = forecast.moment
+        hours = forecast.hours
         fetchedAt = fetched
         placeName = name
         status = .ready

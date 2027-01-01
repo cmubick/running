@@ -158,7 +158,17 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
             guard let location = placemark.location else { return nil }
             let label = LocationService.label(for: placemark)
             guard seen.insert(label).inserted else { return nil }
-            return Place(name: label, latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
+            return Place(name: label, latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
+                         timeZoneID: placemark.timeZone?.identifier)
         }
+    }
+
+    /// The place with its time zone filled in, for places saved without one. Unchanged if it can't be found.
+    func withTimeZone(_ place: Place) async -> Place {
+        guard place.timeZoneID == nil else { return place }
+        let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
+        var place = place
+        place.timeZoneID = (try? await CLGeocoder().reverseGeocodeLocation(location))?.first?.timeZone?.identifier
+        return place
     }
 }

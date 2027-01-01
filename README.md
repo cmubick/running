@@ -43,7 +43,8 @@ ID in `xcrun simctl launch`). They only work in debug builds:
 - `-gallery YES` shows every picture in the app on one page (`-gallerySkip 1`
   or `2` starts at the dogs or the icons).
 - `-fakeWeather rain` uses made-up weather instead of WeatherKit: `clear`,
-  `hot`, `cold`, `snow`, `rain`, `wind`, `night` or `fog`.
+  `hot`, `cold`, `snow`, `rain`, `wind`, `night` or `fog`, the same all day, or
+  `mixed`, which changes through the day (for the best time to run).
 - `-sampleJournal YES` fills the journal with sample runs and races, including
   a year of weekly runs for testing a long list (not saved unless you edit one).
 
@@ -74,8 +75,16 @@ approximate location only, it asks once a session for the precise spot, else
 labels the town. It's found again after five minutes, on pull to refresh, and
 when CURRENT LOCATION is picked, so moving across town moves the forecast. The
 picker (`QuarterHourPicker` in `Screens/WearPickers.swift`) is UIKit's
-date picker with a 15-minute step, since SwiftUI's can't step. Forecasts are kept 30 minutes per place and hour,
-and the last one is saved so the tab opens offline.
+date picker with a 15-minute step, since SwiftUI's can't step. Forecasts are fetched a whole day
+at a time (today comes with tomorrow) and kept 30 minutes per place and day,
+and the last moment shown is saved so the tab opens offline. Times are on the
+clock of the place picked, not the phone's.
+
+**Best time to run:** `Rules/BestWindow.swift` follows requirements 3.8. Each
+hour starts at 100 and loses points for temperature, rain, wind, sticky air,
+sun and darkness; the window with the best hours wins. The costs are in
+`Rules/Tuning.swift`, the runner's choices on ME, and the panel in
+`Screens/BestWindowPanel.swift`.
 
 ### Pace Calculator
 

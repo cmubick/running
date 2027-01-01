@@ -63,6 +63,15 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
     var shortsDownTo = 45.0
     var glovesFrom = 44.0
 
+    // The best time to run (requirements 3.8).
+    var windowMinutes = 60
+    /// Hours of the day the runner would run, 0 to 24.
+    var windowEarliest = 5
+    var windowLatest = 21
+    var windowRain: Tolerance = .preferNot
+    var windowWind: Tolerance = .preferNot
+    var windowDark: Tolerance = .preferNot
+
     /// Bring runs in from Apple Health, and keep them coming.
     var healthImport = false
     /// Which other workouts come in from Health with the runs (requirements 11.2).
@@ -98,6 +107,12 @@ nonisolated struct AppSettings: Codable, Equatable, Sendable {
         longBottoms = (try? c.decodeIfPresent(LongBottoms.self, forKey: .longBottoms)) ?? d.longBottoms
         shortsDownTo = (try? c.decodeIfPresent(Double.self, forKey: .shortsDownTo)) ?? d.shortsDownTo
         glovesFrom = (try? c.decodeIfPresent(Double.self, forKey: .glovesFrom)) ?? d.glovesFrom
+        windowMinutes = (try? c.decodeIfPresent(Int.self, forKey: .windowMinutes)) ?? d.windowMinutes
+        windowEarliest = (try? c.decodeIfPresent(Int.self, forKey: .windowEarliest)) ?? d.windowEarliest
+        windowLatest = (try? c.decodeIfPresent(Int.self, forKey: .windowLatest)) ?? d.windowLatest
+        windowRain = (try? c.decodeIfPresent(Tolerance.self, forKey: .windowRain)) ?? d.windowRain
+        windowWind = (try? c.decodeIfPresent(Tolerance.self, forKey: .windowWind)) ?? d.windowWind
+        windowDark = (try? c.decodeIfPresent(Tolerance.self, forKey: .windowDark)) ?? d.windowDark
         dynamicPacing = (try? c.decodeIfPresent(Bool.self, forKey: .dynamicPacing)) ?? d.dynamicPacing
         healthImport = (try? c.decodeIfPresent(Bool.self, forKey: .healthImport)) ?? d.healthImport
         importWalks = (try? c.decodeIfPresent(Bool.self, forKey: .importWalks)) ?? d.importWalks

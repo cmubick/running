@@ -41,13 +41,48 @@ nonisolated enum Format {
     /// "NOW", "TODAY 6 PM", "TOMORROW 7 AM", "SUN 7 AM", "MAR 14 7 AM".
     static func when(_ date: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
         guard let date else { return "NOW" }
-        let days = ForecastRouter.daysOut(from: now, to: date, calendar: calendar)
-        let time = clock(date, calendar: calendar)
-        switch days {
-        case 0: return "TODAY \(time)"
-        case 1: return "TOMORROW \(time)"
-        case 2...6: return "\(weekday(date, calendar: calendar)) \(time)"
-        default: return "\(dayMonth(date, now: now, calendar: calendar)) \(time)"
+        return "\(day(date, now: now, calendar: calendar)) \(clock(date, calendar: calendar))"
+    }
+
+    /// "TODAY", "TOMORROW", "SUN", "MAR 14".
+    static func day(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        switch ForecastRouter.daysOut(from: now, to: date, calendar: calendar) {
+        case 0: "TODAY"
+        case 1: "TOMORROW"
+        case 2...6: weekday(date, calendar: calendar)
+        default: dayMonth(date, now: now, calendar: calendar)
+        }
+    }
+
+    /// "10 TO 11 AM", "11:30 AM TO 12:30 PM".
+    static func span(_ start: Date, _ end: Date, calendar: Calendar = .current) -> String {
+        let from = clock(start, calendar: calendar), to = clock(end, calendar: calendar)
+        // One AM or PM is enough when both are the same.
+        return from.suffix(3) == to.suffix(3) ? "\(from.dropLast(3)) TO \(to)" : "\(from) TO \(to)"
+    }
+
+    /// An hour of the day from 0 to 24: "5 AM", "9 PM", "MIDNIGHT".
+    static func hour(_ hour: Int) -> String {
+        if hour % 24 == 0 { return "MIDNIGHT" }
+        return "\(hour % 12 == 0 ? 12 : hour % 12) \(hour < 12 ? "AM" : "PM")"
+    }
+
+    /// "45 MIN", "1 HR", "1 HR 30 MIN".
+    static func length(minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
+        return [hours > 0 ? "\(hours) HR" : nil, rest > 0 ? "\(rest) MIN" : nil].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// What's wrong with the least bad time to run.
+    static func complaint(_ factor: RunFactor) -> String {
+        switch factor {
+        case .cold: "COLD"
+        case .hot: "HOT"
+        case .rain: "RAIN OR SNOW LIKELY"
+        case .wind: "WINDY"
+        case .sticky: "STICKY"
+        case .sun: "STRONG SUN"
+        case .dark: "DARK"
         }
     }
 
